@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -130,7 +131,7 @@ private fun WeekStrip(data: AppData, date: LocalDate, today: LocalDate, onPick: 
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         (6L downTo 0L).map(last::minusDays).forEach { day ->
             val kcal = data.totals(day).kcal
-            val tint = dayTint(kcal, data.targets.kcal, data.bodyOn(day)?.restingKcal)
+            val tint = dietColors.of(limitPassed(kcal, data.targets.kcal, data.bodyOn(day)?.restingKcal))
             Column(
                 Modifier.weight(1f).clip(MaterialTheme.shapes.medium).clickable { onPick(day) }.padding(vertical = 6.dp)
                     .semantics(mergeDescendants = true) { contentDescription = "${dayAndMonth(day, today)}, ${whole(kcal)} kcal" },
@@ -149,17 +150,28 @@ private fun WeekStrip(data: AppData, date: LocalDate, today: LocalDate, onPick: 
     }
 }
 
-/** Blue within both limits, then yellow, orange and red. */
-@Composable
-private fun dayTint(kcal: Double, goal: Int, resting: Int?): Tint {
+/** Which of the two daily limits were passed: the goal, and what the body burns at rest. */
+private enum class Limit(val label: String) {
+    NONE("Within limits"), RESTING("Over break-even"), GOAL("Over goal"), BOTH("Over both")
+}
+
+private fun limitPassed(kcal: Double, goal: Int, resting: Int?): Limit {
     val overGoal = kcal > goal
-    val overResting = kcal > (resting ?: goal)
+    val overResting = resting != null && kcal > resting
     return when {
-        overGoal && overResting -> dietColors.bad
-        overGoal -> dietColors.warning
-        overResting -> dietColors.caution
-        else -> dietColors.neutral
+        overGoal && overResting -> Limit.BOTH
+        overGoal -> Limit.GOAL
+        overResting -> Limit.RESTING
+        else -> Limit.NONE
     }
+}
+
+/** Blue within both limits, then yellow, orange and red. */
+private fun DietColors.of(limit: Limit) = when (limit) {
+    Limit.NONE -> neutral
+    Limit.RESTING -> caution
+    Limit.GOAL -> warning
+    Limit.BOTH -> bad
 }
 
 /** [resting] is what the body burns without moving. Eating less than that always loses weight. */
@@ -168,7 +180,7 @@ private fun DaySummary(eaten: Nutrients, targets: Targets, resting: Int?) = Colu
     val left = targets.kcal - eaten.kcal
     val over = left < 0
     Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Ring(eaten.kcal / targets.kcal, dayTint(eaten.kcal, targets.kcal, resting).color, Modifier.size(184.dp)) {
+        Ring(eaten.kcal / targets.kcal, dietColors.of(limitPassed(eaten.kcal, targets.kcal, resting)).color, Modifier.size(184.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(whole(abs(left)), style = MaterialTheme.typography.displayMedium)
                 Muted(if (over) "kcal over" else "kcal left")
@@ -277,6 +289,17 @@ private fun TrendView(data: AppData, today: LocalDate, modifier: Modifier) = Col
     val first = if (isWeight) data.weights.firstOrNull()?.date else data.entries.firstOrNull()?.date
     // Bars are drawn per whole week or month, so the first one can start before the range does.
     val start = minOf(range.start(today, first), points.firstOrNull()?.from ?: today)
+    val limits = remember(points, data, metric) {
+        if (metric == Metric.CALORIES) points.map { limitPassed(it.value, data.targets.kcal, data.bodyOn(it.to)?.restingKcal) } else emptyList()
+    }
+    val goal = metric.goal(data.targets)
+    val colors = dietColors
+    val barColors = when (metric) {
+        Metric.CALORIES -> limits.map { colors.of(it).color }
+        // The same red as on the day itself.
+        Metric.SUGAR, Metric.SALT -> points.map { (if (goal != null && it.value > goal) colors.bad else colors.neutral).color }
+        else -> emptyList()
+    }
 
     Pills(Metric.entries, metric, Metric::label, { metric = it }, inset = edge)
     Column(Modifier.padding(start = edge, end = edge, top = 22.dp)) {
@@ -288,10 +311,21 @@ private fun TrendView(data: AppData, today: LocalDate, modifier: Modifier) = Col
                 kind = if (isWeight) ChartKind.LINE else ChartKind.BARS,
                 start = start,
                 end = today,
-                goal = metric.goal(data.targets),
+                goal = goal,
                 readout = { TrendReadout(metric, points, it, data) },
                 description = "${metric.label}, ${range.label}. Latest ${metricText(metric, points.last().value)} ${metric.unit}.",
+                barColors = barColors,
             )
+            if (limits.isNotEmpty()) FlowRow(
+                Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                limits.distinct().sorted().forEach { limit ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(10.dp).background(colors.of(limit).color, CircleShape))
+                        Text(limit.label, style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
         }
         RangePicker(range, { range = it }, Modifier.padding(top = 14.dp))
         Comparisons(remember(data, metric, today) { data.compare(metric, today) }, metric)

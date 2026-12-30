@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -79,6 +80,8 @@ fun TimeChart(
     fixed: ClosedFloatingPointRange<Double>? = null,
     /** Draws the health letters along the left edge instead of numbers. */
     grades: Boolean = false,
+    /** One color per bar. Bars without one are blue. */
+    barColors: List<Color> = emptyList(),
 ) {
     var selected by remember(points) { mutableStateOf<Int?>(null) }
     val measurer = rememberTextMeasurer()
@@ -154,7 +157,7 @@ fun TimeChart(
                     val bar = Path().apply {
                         addRoundRect(RoundRect(Rect(x(position(p)) - width / 2, topY, x(position(p)) + width / 2, bottom), radius, radius))
                     }
-                    drawPath(bar, color.copy(alpha = if (selected == null || selected == i) 1f else 0.3f))
+                    drawPath(bar, barColors.getOrElse(i) { color }.copy(alpha = if (selected == null || selected == i) 1f else 0.3f))
                 }
 
                 // Drawn last, over the goal line.
