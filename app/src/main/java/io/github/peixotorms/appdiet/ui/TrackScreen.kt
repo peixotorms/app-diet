@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -15,10 +16,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -63,53 +63,64 @@ import kotlinx.coroutines.delay
 
 private const val MAX_PHOTOS = 10
 
+/** Logs food from photos and notes, and body weight from a note or the scale button. */
 @Composable
-fun AddFoodPage(model: AppViewModel, data: AppData, today: LocalDate, pages: Pages) {
+fun TrackScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: Pages) {
     val analysis by model.analysis.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize()) {
         when (val state = analysis) {
             is Analysis.Done -> Added(model, data, state.result, today, pages)
-            is Analysis.Running -> Reading(model, state, pages)
-            else -> Draft(model, (state as? Analysis.Failed)?.message, today, pages)
+            is Analysis.Running -> Reading(model, state)
+            else -> BoxWithConstraints {
+                val tight = maxHeight < 400.dp
+                Column { Draft(model, data, (state as? Analysis.Failed)?.message, today, pages, tight) }
+            }
         }
     }
 }
 
-/** Written like a chat: the question in the middle, and a box with the photos and the note at the bottom. */
+/**
+ * Written like a chat: the question in the middle, and a box with the photos and the note at the bottom.
+ * [tight] is for small phones with the keyboard open, where the box needs all the room.
+ */
 @Composable
-private fun ColumnScope.Draft(model: AppViewModel, failure: String?, today: LocalDate, pages: Pages) {
+private fun ColumnScope.Draft(model: AppViewModel, data: AppData, failure: String?, today: LocalDate, pages: Pages, tight: Boolean) {
     val note by model.note.collectAsStateWithLifecycle()
     val draftDay by model.draftDay.collectAsStateWithLifecycle()
     val photos by model.photos.collectAsStateWithLifecycle()
     val photoError by model.photoError.collectAsStateWithLifecycle()
     val ai by model.ai.collectAsStateWithLifecycle()
-    var noCamera by remember { mutableStateOf(false) }
+    var weighing by rememberSaveable { mutableStateOf(false) }
     val date = draftDay?.let(LocalDate::ofEpochDay) ?: today
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { uris ->
+        if (uris.isNotEmpty()) model.addPhotos(uris.take(MAX_PHOTOS - photos.size))
+    }
 
-    PageBar("Add food", pages::back)
-    DayPills(date, today, { model.setDraftDate(it.takeIf { day -> day != today }) }, Modifier.padding(horizontal = edge, vertical = 4.dp))
+    if (tight) Spacer(Modifier.statusBarsPadding())
+    else {
+        ScreenTitle("Track")
+        DayPills(date, today, { model.setDraftDate(it.takeIf { day -> day != today }) }, Modifier.padding(horizontal = edge, vertical = 4.dp))
+    }
     Column(
         Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = edge, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("What did you eat?", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+        if (!tight) Text("What did you eat?", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
         if (photos.isEmpty() && note.isBlank()) Text(
-            "Take photos, write a note, or both. Packaged products and plain foods work best. Photos are deleted once they are read.",
+            "Take photos, write a note, or both. You can also write your weight, like \"81.4 kg today\". Photos are deleted once they are read.",
             Modifier.padding(horizontal = 12.dp), textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (!ai.isReady) EmptyNote("Connect your AI first", "Reading food needs an endpoint, a key and a model.", "Open settings", pages::openSettings)
+        if (!ai.isReady) EmptyNote("Connect your AI first", "Reading food needs an endpoint, a key and a model.", "Open AI Settings", pages::openAi)
         photoError?.let { ErrorNote(it) }
-        if (noCamera) ErrorNote("No camera app was found on this phone.")
         failure?.let { ErrorNote(it) }
     }
     Surface(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp),
-        shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        Modifier.fillMaxWidth().padding(12.dp), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
         Column(Modifier.padding(8.dp)) {
-            if (photos.isNotEmpty()) PhotoRow(model, photos, 84.dp, Modifier.padding(6.dp), onRemove = model::removePhoto)
+            if (photos.isNotEmpty()) PhotoRow(model, photos, if (tight) 56.dp else 84.dp, Modifier.padding(6.dp), onRemove = model::removePhoto)
             TextField(
                 value = note,
                 onValueChange = model::setNote,
@@ -118,31 +129,22 @@ private fun ColumnScope.Draft(model: AppViewModel, failure: String?, today: Loca
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 colors = plainField(Color.Transparent),
             )
-            Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                PhotoButtons(model, photos.size) { noCamera = it }
+            Row(Modifier.padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val room = photos.size < MAX_PHOTOS
+                IconButton(pages::openCamera, enabled = room) { AppIcon(R.drawable.ic_photo_camera, "Take photo") }
+                IconButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = room) {
+                    AppIcon(R.drawable.ic_image, "Choose photos")
+                }
+                IconButton({ weighing = true }) { AppIcon(R.drawable.ic_weight, "Enter weight") }
                 Spacer(Modifier.weight(1f))
                 PrimaryButton(
                     if (failure != null) "Try again" else if (date == today) "Add to today" else "Add to ${shortDate(date)}",
-                    model::analyze, enabled = ai.isReady && (photos.isNotEmpty() || note.isNotBlank()),
+                    model::analyze, enabled = ai.isReady && (photos.isNotEmpty() || note.isNotBlank()), compact = true,
                 )
             }
         }
     }
-}
-
-@Composable
-private fun PhotoButtons(model: AppViewModel, count: Int, onNoCamera: (Boolean) -> Unit) {
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) model.addCapture() }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { uris ->
-        if (uris.isNotEmpty()) model.addPhotos(uris.take(MAX_PHOTOS - count))
-    }
-    val room = count < MAX_PHOTOS
-    IconButton({ onNoCamera(runCatching { camera.launch(model.captureUri()) }.isFailure) }, enabled = room) {
-        AppIcon(R.drawable.ic_photo_camera, "Take photo")
-    }
-    IconButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = room) {
-        AppIcon(R.drawable.ic_image, "Choose photos")
-    }
+    if (weighing) WeightSheet(model, data, date, today) { weighing = false }
 }
 
 @Composable
@@ -164,7 +166,7 @@ private fun PhotoRow(model: AppViewModel, photos: List<File>, size: Dp, modifier
 }
 
 @Composable
-private fun ColumnScope.Reading(model: AppViewModel, state: Analysis.Running, pages: Pages) {
+private fun ColumnScope.Reading(model: AppViewModel, state: Analysis.Running) {
     val note by model.note.collectAsStateWithLifecycle()
     val photos by model.photos.collectAsStateWithLifecycle()
     var seconds by remember { mutableStateOf(0L) }
@@ -174,7 +176,7 @@ private fun ColumnScope.Reading(model: AppViewModel, state: Analysis.Running, pa
             delay(500)
         }
     }
-    PageBar("Add food", pages::back)
+    ScreenTitle("Track")
     Column(
         Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(edge),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -184,24 +186,35 @@ private fun ColumnScope.Reading(model: AppViewModel, state: Analysis.Running, pa
         if (note.isNotBlank()) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
             Text(note, Modifier.padding(horizontal = 18.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
         }
-        CircularProgressIndicator(Modifier.padding(top = 16.dp).size(32.dp), color = dietColors.accent, trackColor = dietColors.track, strokeWidth = 3.dp)
+        CircularProgressIndicator(Modifier.padding(top = 16.dp).size(32.dp), color = dietColors.line, trackColor = dietColors.track, strokeWidth = 3.dp)
         Text(if (photos.isNotEmpty()) "Reading ${plural(photos.size, "photo")}" else "Reading your note", style = MaterialTheme.typography.titleLarge)
         Muted("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}. You can leave this screen.")
     }
-    SoftButton("Cancel", model::cancelAnalysis, Modifier.align(Alignment.CenterHorizontally).navigationBarsPadding().padding(bottom = 20.dp))
+    SoftButton("Cancel", model::cancelAnalysis, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 20.dp))
 }
 
 @Composable
 private fun ColumnScope.Added(model: AppViewModel, data: AppData, result: LogResult, today: LocalDate, pages: Pages) {
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
-    fun close() {
-        model.resetAnalysis()
-        pages.back()
-    }
-    PageBar("Added to ${if (result.date == today) "today" else shortDate(result.date)}", ::close)
+    var weighing by rememberSaveable { mutableStateOf<Long?>(null) }
+    val entries = result.logged.mapNotNull { logged -> data.entries.find { it.id == logged.entryId }?.let { logged to it } }
+    val weights = result.weights.mapNotNull { logged -> data.loggedWeights.find { it.date == logged.date }?.let { logged to it } }
+    ScreenTitle(if (result.logged.isEmpty()) "Weight saved" else "Added to ${if (result.date == today) "today" else shortDate(result.date)}")
     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        val entries = result.logged.mapNotNull { logged -> data.entries.find { it.id == logged.entryId }?.let { logged to it } }
-        Muted(if (entries.isEmpty()) "Everything from this answer was removed." else "Tap a food to change the amount or remove it.", Modifier.padding(horizontal = edge, vertical = 4.dp))
+        Muted(
+            if (entries.isEmpty() && weights.isEmpty()) "Everything from this answer was removed." else "Tap a line to change or remove it.",
+            Modifier.padding(horizontal = edge, vertical = 4.dp),
+        )
+        weights.forEach { (logged, weight) ->
+            ListRow(
+                "Weight", dayTitle(weight.date, today) + logged.before?.let { ", was ${oneDecimal(it)} kg" }.orEmpty(), "${oneDecimal(weight.kg)} kg",
+                onClick = { weighing = weight.date.toEpochDay() }, Modifier.padding(top = 8.dp),
+            ) {
+                Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+                    AppIcon(R.drawable.ic_weight, null)
+                }
+            }
+        }
         entries.forEach { (logged, entry) ->
             // "Whole package" is no longer true once the amount was corrected.
             val note = logged.amountNote.takeIf { it.isNotEmpty() && entry.amount == logged.amount }
@@ -229,9 +242,10 @@ private fun ColumnScope.Added(model: AppViewModel, data: AppData, result: LogRes
             result.skipped.forEach { s -> Muted(listOf(s.what, s.why).filter(String::isNotEmpty).joinToString(": "), Modifier.padding(top = 4.dp)) }
         }
     }
-    Row(Modifier.navigationBarsPadding().padding(horizontal = edge, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SoftButton("Add more", model::resetAnalysis, Modifier.weight(1f))
-        PrimaryButton("Done", ::close, Modifier.weight(1f))
+    Row(Modifier.padding(horizontal = edge, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        SoftButton("Track more", model::resetAnalysis, Modifier.weight(1f))
+        PrimaryButton("Done", { model.resetAnalysis(); pages.tab = Tab.PROGRESS }, Modifier.weight(1f))
     }
     data.entries.find { it.id == editing }?.let { EntrySheet(model, it, today) { editing = null } }
+    weighing?.let { WeightSheet(model, data, LocalDate.ofEpochDay(it), today) { weighing = null } }
 }

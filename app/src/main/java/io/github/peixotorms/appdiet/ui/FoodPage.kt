@@ -45,7 +45,7 @@ fun FoodPage(model: AppViewModel, data: AppData, food: Food, today: LocalDate, p
     val usage = data.usage[food.id]
     Column(Modifier.fillMaxSize()) {
         PageBar("", pages::back) {
-            fun rate(value: Int) = model.saveFood(food.copy(rating = if (food.rating == value) 0 else value))
+            fun rate(value: Int) = model.rateFood(food, if (food.rating == value) 0 else value)
             IconButton({ rate(1) }) {
                 AppIcon(if (food.rating > 0) R.drawable.ic_thumb_up_fill else R.drawable.ic_thumb_up, if (food.rating > 0) "Liked. Tap to undo" else "Like")
             }
@@ -84,16 +84,12 @@ fun FoodPage(model: AppViewModel, data: AppData, food: Food, today: LocalDate, p
 
 @Composable
 private fun HealthSection(food: Food, openLegend: () -> Unit) {
-    val tint = food.grade?.let { dietColors.of(it) }
-    Surface(
-        onClick = openLegend, modifier = Modifier.fillMaxWidth().padding(top = 18.dp), shape = MaterialTheme.shapes.large,
-        color = tint?.fill ?: MaterialTheme.colorScheme.surfaceContainer, contentColor = tint?.ink ?: MaterialTheme.colorScheme.onSurface,
-    ) {
+    Surface(openLegend, Modifier.fillMaxWidth().padding(top = 18.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(food.grade?.name ?: "?", style = MaterialTheme.typography.displayLarge)
+            GradeBadge(food.grade, 72.dp)
             Column(Modifier.weight(1f)) {
                 Text(food.grade?.title ?: "Not scored yet", style = MaterialTheme.typography.titleLarge)
-                Text(food.points?.let { "Health score $it of 100" } ?: "A photo of the ingredient list gives it a score.", style = MaterialTheme.typography.bodyMedium)
+                Text(food.points?.let { "Health score $it of 100" } ?: "A photo of the ingredient list gives it a score.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             AppIcon(R.drawable.ic_chevron_right, "What the letters mean")
         }
@@ -106,9 +102,9 @@ private fun HealthSection(food: Food, openLegend: () -> Unit) {
                 if (concern.why.isNotEmpty()) Muted(concern.why)
             }
             when (concern.level) {
-                Concern.Level.HIGH -> Tag("High", dietColors.of(Grade.E))
-                Concern.Level.MEDIUM -> Tag("Medium", dietColors.of(Grade.D))
-                Concern.Level.LOW -> Tag("Low", null)
+                Concern.Level.HIGH -> Tag("High", dietColors.bad)
+                Concern.Level.MEDIUM -> Tag("Medium", dietColors.warning)
+                Concern.Level.LOW -> Tag("Low", dietColors.caution)
             }
         }
     }
@@ -208,8 +204,7 @@ fun FoodEditor(model: AppViewModel, data: AppData, food: Food?, pages: Pages) {
                     // The middle of the letter's range, unless the letter is still the same.
                     points = if (grade == food?.grade) food?.points else grade?.let { it.from + if (it == Grade.E) 20 else 7 },
                 )
-                model.saveFood(changed, correctDiary = food != null && correctDiary)
-                pages.back()
+                model.saveFood(changed, correctDiary = food != null && correctDiary, then = pages::back)
             },
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = edge, vertical = 16.dp),
             enabled = valid,

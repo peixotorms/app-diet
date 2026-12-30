@@ -9,6 +9,8 @@ import io.github.peixotorms.appdiet.domain.grade
 import io.github.peixotorms.appdiet.domain.liking
 import io.github.peixotorms.appdiet.domain.Liking
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Enough to cover what someone eats regularly without making every request expensive. */
@@ -24,6 +26,11 @@ WHAT TO LOG
 - Do not guess the contents of mixed dishes, plates in sauce or restaurant meals from a photo. Put them in "skipped" and say what information would help.
 - Several photos may show different sides of the same package. Combine them into one item. Photos may also show several different products: make one item for each.
 - The note has the last word on what was eaten and how much. Log only what was eaten, not everything in view, if the note says so.
+
+BODY WEIGHT
+- If the note says what the person weighs ("my weight is 81.4 kg", "I was 180 lb last Friday"), put it in "weights", in kg, with its date worked out from today's date. Without a date in the note, use the diary day.
+- Only the person's own body weight from the note, never the weight of food and never a guess from a photo.
+- A note that is only about body weight has no items and nothing skipped.
 
 AMOUNT
 - "amount" is what was eaten, in the food's unit: "ml" for drinks and other liquids sold by volume, otherwise "g".
@@ -71,11 +78,16 @@ Only this JSON object, with no text around it. Names as printed on the package; 
     "health_reason": "...",
     "concerns": [{"name": "Sodium nitrite", "why": "...", "level": "high"}]
   }],
+  "weights": [{"date": "2026-01-31", "kg": 81.4}],
   "skipped": [{"what": "...", "why": "..."}]
 }
 """.trim()
 
-fun foodRequest(data: AppData, note: String, photoCount: Int): String = buildString {
+private val dayName = DateTimeFormatter.ofPattern("yyyy-MM-dd, EEEE", Locale.ENGLISH)
+
+/** [date] is the day the food is logged on. */
+fun foodRequest(data: AppData, note: String, photoCount: Int, date: LocalDate, today: LocalDate): String = buildString {
+    appendLine("Today: ${today.format(dayName)}. Diary day: ${date.format(dayName)}.")
     appendLine(if (photoCount > 0) "Photos attached: $photoCount." else "No photos. Work from the note.")
     appendLine("Note from the user: ${note.trim().ifEmpty { "(none)" }}")
     appendLine()

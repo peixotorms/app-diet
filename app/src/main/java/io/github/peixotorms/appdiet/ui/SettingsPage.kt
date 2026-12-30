@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.peixotorms.appdiet.AppViewModel
 import io.github.peixotorms.appdiet.Ask
-import io.github.peixotorms.appdiet.BuildConfig
 import io.github.peixotorms.appdiet.R
 import io.github.peixotorms.appdiet.ai.AiSettings
 import io.github.peixotorms.appdiet.ai.ApiFormat
@@ -38,7 +37,7 @@ fun SettingsPage(model: AppViewModel, pages: Pages) {
     var showKey by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        PageBar("AI settings", pages::back)
+        PageBar("AI Settings", pages::back)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = edge),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -65,8 +64,7 @@ fun SettingsPage(model: AppViewModel, pages: Pages) {
             Field("Model name", draft.model, { draft = draft.copy(model = it) }, options = address)
             SectionTitle("Reasoning effort", Modifier.padding(top = 12.dp))
             Pills(AiSettings.EFFORTS, draft.effort, { it.ifEmpty { "Not sent" }.replaceFirstChar(Char::uppercase) }, { draft = draft.copy(effort = it) }, wrap = true)
-            Muted("More effort reads labels more carefully but takes longer. Choose \"Not sent\" for models without this setting.")
-            Muted("Version ${BuildConfig.VERSION_NAME}", Modifier.padding(vertical = 12.dp))
+            Muted("More effort reads labels more carefully but takes longer. Choose \"Not sent\" for models without this setting.", Modifier.padding(bottom = 8.dp))
         }
         Column(Modifier.padding(start = edge, end = edge, top = 8.dp)) {
             when (val state = connection) {
@@ -78,7 +76,7 @@ fun SettingsPage(model: AppViewModel, pages: Pages) {
         Row(Modifier.navigationBarsPadding().padding(horizontal = edge, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val testing = connection is Ask.Running
             SoftButton(if (testing) "Testing" else "Test", { model.testConnection(draft) }, Modifier.weight(1f), enabled = draft.isReady && !testing, busy = testing)
-            PrimaryButton(if (draft == saved && saved.isReady) "Saved" else "Save", { model.saveAiSettings(draft) }, Modifier.weight(1f), enabled = draft != saved)
+            PrimaryButton("Save", { model.saveAiSettings(draft, pages::back) }, Modifier.weight(1f), enabled = draft != saved)
         }
     }
 }

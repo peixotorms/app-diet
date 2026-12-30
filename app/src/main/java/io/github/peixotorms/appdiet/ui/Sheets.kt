@@ -27,18 +27,20 @@ import io.github.peixotorms.appdiet.domain.Food
 import io.github.peixotorms.appdiet.domain.Nutrients
 import io.github.peixotorms.appdiet.domain.Suggestion
 import io.github.peixotorms.appdiet.domain.Weight
+import io.github.peixotorms.appdiet.domain.bodyWeights
 import io.github.peixotorms.appdiet.domain.grade
 import io.github.peixotorms.appdiet.domain.stepAmount
 import io.github.peixotorms.appdiet.domain.suggest
 import java.time.LocalDate
 
+/** Opens on [start], with the weight of that day if there is one. */
 @Composable
-fun WeightSheet(model: AppViewModel, data: AppData, today: LocalDate, onDismiss: () -> Unit) = Sheet("Weight", onDismiss) {
+fun WeightSheet(model: AppViewModel, data: AppData, start: LocalDate, today: LocalDate, onDismiss: () -> Unit) = Sheet("Weight", onDismiss) {
     val last = data.weights.lastOrNull()
-    var text by rememberSaveable { mutableStateOf(editable(last?.kg)) }
-    var day by rememberSaveable { mutableStateOf(today.toEpochDay()) }
+    var text by rememberSaveable { mutableStateOf(editable(data.loggedWeights.find { it.date == start }?.kg ?: last?.kg)) }
+    var day by rememberSaveable { mutableStateOf(start.toEpochDay()) }
     val date = LocalDate.ofEpochDay(day)
-    val kg = parseNumber(text)?.takeIf { it in 20.0..400.0 }
+    val kg = parseNumber(text)?.takeIf { it in bodyWeights }
     Muted(last?.let { "Last time ${oneDecimal(it.kg)} kg, on ${longDate(it.date)}" } ?: "Add it whenever you like. It feeds the weight chart.")
     NumberStepper(text, "kg", "Weight in kilograms", { text = it }, { v, up -> if (up) v + 0.1 else (v - 0.1).coerceAtLeast(0.0) }, Modifier.padding(vertical = 28.dp))
     DayPills(date, today, { day = it.toEpochDay() })

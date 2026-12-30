@@ -6,9 +6,13 @@ import io.github.peixotorms.appdiet.domain.Food
 import io.github.peixotorms.appdiet.domain.Nutrients
 import io.github.peixotorms.appdiet.domain.NutritionSource
 import io.github.peixotorms.appdiet.domain.Swap
+import io.github.peixotorms.appdiet.domain.Weight
+import io.github.peixotorms.appdiet.domain.bodyWeights
 import java.text.Normalizer
 import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -17,7 +21,7 @@ data class FoundFood(val existingId: Long?, val food: Food, val amount: Double, 
 
 data class Skipped(val what: String, val why: String)
 
-data class FoodReply(val items: List<FoundFood>, val skipped: List<Skipped>)
+data class FoodReply(val items: List<FoundFood>, val weights: List<Weight>, val skipped: List<Skipped>)
 
 /** The JSON object in a reply, even when the model wrapped it in a code block or added words around it. */
 fun extractJson(text: String): JSONObject {
@@ -31,7 +35,8 @@ fun extractJson(text: String): JSONObject {
     }
 }
 
-fun parseFoodReply(text: String): FoodReply {
+/** [date] is the day to use for a body weight without a date. */
+fun parseFoodReply(text: String, date: LocalDate, today: LocalDate): FoodReply {
     val json = extractJson(text)
     val skipped = json.optJSONArray("skipped")?.objects().orEmpty()
         .map { Skipped(it.text("what"), it.text("why")) }
@@ -43,7 +48,23 @@ fun parseFoodReply(text: String): FoodReply {
             null
         }
     }
-    return FoodReply(items, skipped)
+    val weights = json.optJSONArray("weights")?.objects().orEmpty().mapNotNull { weight ->
+        parseWeight(weight, date, today) ?: run {
+            skipped += Skipped("Your weight", "The AI gave no usable weight or date for it. Use the scale button instead.")
+            null
+        }
+    }
+    return FoodReply(items, weights.associateBy { it.date }.values.toList(), skipped)
+}
+
+private fun parseWeight(json: JSONObject, date: LocalDate, today: LocalDate): Weight? {
+    val kg = json.number("kg")?.takeIf { it in bodyWeights } ?: return null
+    val day = try {
+        json.text("date").ifEmpty { null }?.let(LocalDate::parse) ?: date
+    } catch (_: DateTimeParseException) {
+        return null
+    }
+    return if (day > today) null else Weight(day, (kg * 100).roundToInt() / 100.0)
 }
 
 private fun parseItem(json: JSONObject): FoundFood? {
@@ -122,10 +143,11 @@ fun findExisting(found: FoundFood, foods: List<Food>): Food? {
     val food = found.food
     return foods.find { it.id == found.existingId }
         ?: foods.find { food.barcode.length >= 8 && it.barcode == food.barcode }
-        ?: foods.find { sameText(it.name, food.name) && sameText(it.brand, food.brand) }
+        ?: foodKey(food).let { key -> foods.find { foodKey(it) == key } }
 }
 
-private fun sameText(a: String, b: String) = plain(a) == plain(b)
+/** The same for two spellings of one product. */
+fun foodKey(food: Food) = plain(food.name) to plain(food.brand)
 
 private fun plain(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).lowercase().filter { it.isLetterOrDigit() }
 

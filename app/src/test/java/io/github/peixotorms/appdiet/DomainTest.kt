@@ -17,6 +17,7 @@ import io.github.peixotorms.appdiet.domain.bandOf
 import io.github.peixotorms.appdiet.domain.bmi
 import io.github.peixotorms.appdiet.domain.bmiBands
 import io.github.peixotorms.appdiet.domain.bodyMetrics
+import io.github.peixotorms.appdiet.domain.bodyOn
 import io.github.peixotorms.appdiet.domain.compare
 import io.github.peixotorms.appdiet.domain.habitScore
 import io.github.peixotorms.appdiet.domain.habitSeries
@@ -62,6 +63,16 @@ class DomainTest {
         assertEquals(1650, suggestedKcal(m, Sex.MALE, 72.0))
         assertEquals(2100, suggestedKcal(m, Sex.MALE, null))
         assertEquals(2400, suggestedKcal(m, Sex.MALE, 90.0))
+    }
+
+    @Test
+    fun `calories burned at rest follow the weight of that day`() {
+        val p = Profile("", Sex.MALE, LocalDate.of(1986, 12, 31), 180.0, today.minusDays(10), 90.0, Activity.SITTING)
+        val d = data(weights = listOf(Weight(today, 80.0)), profile = p)
+        assertEquals(1735, d.bodyOn(today)!!.restingKcal)
+        assertEquals(1785, d.bodyOn(today.minusDays(5))!!.restingKcal) // 85 kg, halfway
+        assertEquals(1835, d.bodyOn(today.minusDays(30))!!.restingKcal) // before the first one: the starting weight
+        assertNull(data().bodyOn(today))
     }
 
     // Habits

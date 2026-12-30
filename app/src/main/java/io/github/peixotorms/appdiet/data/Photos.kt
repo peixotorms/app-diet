@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.util.Base64
-import androidx.core.content.FileProvider
 import java.io.File
 import java.util.UUID
 import kotlin.math.max
@@ -20,10 +19,10 @@ class Photos(private val context: Context) {
 
     fun list(): List<File> = folder.listFiles { f -> f.extension == "jpg" }.orEmpty().sortedBy { it.name }
 
-    /** Where the camera app writes its next picture. */
-    fun captureUri(): Uri {
+    /** Where the camera writes its next picture. */
+    fun captureFile(): File {
         folder.mkdirs()
-        return FileProvider.getUriForFile(context, "${context.packageName}.photos", capture)
+        return capture
     }
 
     fun addCapture() {

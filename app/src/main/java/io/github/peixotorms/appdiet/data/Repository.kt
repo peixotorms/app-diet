@@ -19,7 +19,10 @@ import kotlinx.coroutines.withContext
 /** What happened to one food of an AI answer. */
 data class Logged(val entryId: Long, val isNew: Boolean, val changes: List<Change>, val amount: Double, val amountNote: String)
 
-data class LogResult(val date: LocalDate, val logged: List<Logged>, val skipped: List<Skipped>)
+/** A body weight from the note, and what that day said [before]. */
+data class LoggedWeight(val date: LocalDate, val before: Double?)
+
+data class LogResult(val date: LocalDate, val logged: List<Logged>, val weights: List<LoggedWeight>, val skipped: List<Skipped>)
 
 /** The database, plus its current content in memory. Each write reloads that content. */
 class Repository(private val db: Database) {
@@ -42,6 +45,9 @@ class Repository(private val db: Database) {
         }
     }
 
+    suspend fun restore(backup: Backup, overwrite: Boolean): Restored =
+        write { restore(backup, overwrite).also { _ai.value = aiSettings() } }
+
     /** Saves new foods, updates known ones, and adds everything to the diary, all or nothing. */
     suspend fun log(reply: FoodReply, date: LocalDate): LogResult = write {
         transaction {
@@ -59,7 +65,9 @@ class Repository(private val db: Database) {
                     amountNote = found.amountNote,
                 )
             }
-            LogResult(date, logged, reply.skipped)
+            val before = weights().associate { it.date to it.kg }
+            reply.weights.forEach(::saveWeight)
+            LogResult(date, logged, reply.weights.map { LoggedWeight(it.date, before[it.date]) }, reply.skipped)
         }
     }
 }

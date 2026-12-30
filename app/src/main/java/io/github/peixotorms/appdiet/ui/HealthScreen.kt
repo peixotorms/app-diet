@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,22 +68,19 @@ fun HealthScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: Pa
                 }
             }
             item { Offenders(offenders, pages) }
-            item { Swaps(model, data, pages::openSettings) }
+            item { Swaps(model, data, pages::openAi) }
         }
     }
 }
 
 @Composable
 private fun ScoreCard(score: HabitScore) {
-    val tint = dietColors.of(score.grade)
-    Surface(
-        Modifier.fillMaxWidth().padding(start = edge, end = edge, top = 16.dp), shape = MaterialTheme.shapes.large, color = tint.fill, contentColor = tint.ink,
-    ) {
-        Row(Modifier.padding(horizontal = 24.dp, vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(score.grade.name, style = MaterialTheme.typography.displayLarge)
+    Panel(Modifier.padding(start = edge, end = edge, top = 16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            GradeBadge(score.grade, 72.dp)
             Column {
                 Text("${score.points} of 100", style = MaterialTheme.typography.headlineSmall)
-                Text("Eating habits, ${plural(score.loggedDays, "logged day")}", style = MaterialTheme.typography.bodyMedium)
+                Muted("Eating habits, ${plural(score.loggedDays, "logged day")}")
             }
         }
     }
@@ -109,7 +105,6 @@ private fun HabitTrend(data: AppData, range: Range, today: LocalDate) {
             start = points.first().to,
             end = today,
             goal = null,
-            color = dietColors.accent,
             fixed = 0.0..100.0,
             grades = true,
             readout = { selected ->

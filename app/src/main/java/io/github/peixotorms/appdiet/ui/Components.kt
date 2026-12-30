@@ -1,7 +1,12 @@
 package io.github.peixotorms.appdiet.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +40,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -73,9 +79,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +95,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.peixotorms.appdiet.Notice
 import io.github.peixotorms.appdiet.R
 import io.github.peixotorms.appdiet.domain.Band
 import io.github.peixotorms.appdiet.domain.Grade
@@ -93,6 +103,7 @@ import io.github.peixotorms.appdiet.domain.bandOf
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.delay
 
 /** Space between the content and the edges of the screen. */
 val edge = 20.dp
@@ -186,21 +197,27 @@ fun EmptyNote(title: String, text: String, action: String? = null, onAction: () 
 
 // Buttons and choices
 
+/** With [compact] it is as high as an icon button, to sit in a row of them. */
 @Composable
 fun PrimaryButton(
-    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, @DrawableRes icon: Int? = null, busy: Boolean = false,
-) = Button(onClick, modifier.height(52.dp), enabled, shape = CircleShape, contentPadding = PaddingValues(horizontal = 24.dp)) {
-    if (busy) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
-    if (icon != null) AppIcon(icon, null, Modifier.padding(end = 8.dp).size(20.dp))
-    Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-}
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, compact: Boolean = false,
+) = PillButton(text, onClick, modifier, enabled, null, busy, compact, ButtonDefaults.buttonColors())
 
 @Composable
 fun SoftButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, @DrawableRes icon: Int? = null, busy: Boolean = false,
+    compact: Boolean = false,
+) = PillButton(
+    text, onClick, modifier, enabled, icon, busy, compact,
+    ButtonDefaults.buttonColors(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface),
+)
+
+@Composable
+private fun PillButton(
+    text: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean, @DrawableRes icon: Int?, busy: Boolean, compact: Boolean, colors: ButtonColors,
 ) = Button(
-    onClick, modifier.height(52.dp), enabled, shape = CircleShape, contentPadding = PaddingValues(horizontal = 18.dp),
-    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface),
+    onClick, modifier.height(if (compact) 40.dp else 52.dp), enabled, shape = CircleShape, colors = colors,
+    contentPadding = PaddingValues(horizontal = if (compact) 16.dp else 20.dp),
 ) {
     if (busy) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
     if (icon != null) AppIcon(icon, null, Modifier.padding(end = 8.dp).size(20.dp))
@@ -308,7 +325,13 @@ fun NumberStepper(text: String, unit: String, label: String, onChange: (String) 
                 textStyle = MaterialTheme.typography.displayMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
-                cursorBrush = SolidColor(dietColors.accent),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                decorationBox = { input ->
+                    Box(contentAlignment = Alignment.Center) {
+                        if (field.text.isEmpty()) Text("0", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.outline)
+                        input()
+                    }
+                },
             )
             Text(" $unit", Modifier.alignByBaseline(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -356,7 +379,7 @@ fun Field(
 fun plainField(fill: Color = MaterialTheme.colorScheme.surfaceContainerHighest) = TextFieldDefaults.colors(
     focusedContainerColor = fill, unfocusedContainerColor = fill, errorContainerColor = MaterialTheme.colorScheme.errorContainer,
     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, errorIndicatorColor = Color.Transparent,
-    cursorColor = dietColors.accent, focusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    focusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
 @Composable
@@ -432,13 +455,42 @@ fun Sheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope
     }
 }
 
+/** Slides in at the top, where neither the keyboard nor a sheet covers it. */
+@Composable
+fun NoticeHost(notice: Notice?, onDone: () -> Unit, modifier: Modifier = Modifier) {
+    // Still there while it slides out.
+    var last by remember { mutableStateOf(notice) }
+    LaunchedEffect(notice) {
+        if (notice == null) return@LaunchedEffect
+        last = notice
+        delay(if (notice.isError) 6000 else 2500)
+        onDone()
+    }
+    AnimatedVisibility(notice != null, modifier, enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
+        val shown = notice ?: last ?: return@AnimatedVisibility
+        Surface(
+            onDone, Modifier.statusBarsPadding().padding(horizontal = edge, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 6.dp,
+        ) {
+            Row(Modifier.padding(start = 14.dp, end = 20.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The letters' colors, because these icons sit on black in light mode and on white in dark mode.
+                val color = dietColors.of(if (shown.isError) Grade.E else Grade.A).color
+                Box(Modifier.size(24.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
+                    AppIcon(if (shown.isError) R.drawable.ic_close else R.drawable.ic_check, null, Modifier.size(16.dp), Color.White)
+                }
+                Text(shown.text, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}
+
 // Letters, rings and scales
 
 @Composable
 fun GradeBadge(grade: Grade?, size: Dp = 44.dp) {
     val tint = grade?.let { dietColors.of(it) }
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(tint?.fill ?: MaterialTheme.colorScheme.surfaceContainerHighest)
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(tint?.color ?: MaterialTheme.colorScheme.surfaceContainerHighest)
             .semantics(mergeDescendants = true) { contentDescription = grade?.let { "Health score ${it.name}" } ?: "Not scored" },
         contentAlignment = Alignment.Center,
     ) {
@@ -450,11 +502,11 @@ fun GradeBadge(grade: Grade?, size: Dp = 44.dp) {
     }
 }
 
-/** A few words on a pale color, such as a change for the better. */
+/** A few words on a color, such as a change for the better. */
 @Composable
 fun Tag(text: String, tint: Tint?, modifier: Modifier = Modifier) = Text(
     text,
-    modifier.clip(CircleShape).background(tint?.fill ?: MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 10.dp, vertical = 4.dp),
+    modifier.clip(CircleShape).background(tint?.color ?: MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 10.dp, vertical = 4.dp),
     style = MaterialTheme.typography.titleSmall,
     color = tint?.ink ?: MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines = 1,
@@ -492,7 +544,7 @@ fun Meter(fraction: Double, color: Color, modifier: Modifier = Modifier, height:
 /** A scale of colored bands with a knob at [value], and the limits written under it. */
 @Composable
 fun BandScale(bands: List<Band>, value: Double, modifier: Modifier = Modifier) {
-    val colors = bands.map { dietColors.of(it.tone).mark }
+    val colors = bands.map { dietColors.of(it.tone).color }
     val ink = MaterialTheme.colorScheme.onSurface
     val from = bands.first().from
     val span = bands.last().to - from

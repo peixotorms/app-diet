@@ -65,7 +65,7 @@ fun FoodScreen(data: AppData, today: LocalDate, pages: Pages) {
             if (foods.isEmpty()) item {
                 Muted(
                     when {
-                        data.foods.isEmpty() -> "Foods appear here once you log them from the Progress tab. You can also add one by hand with the plus button."
+                        data.foods.isEmpty() -> "Foods appear here once you log them in Track. You can also add one by hand with the plus button."
                         search.isNotBlank() -> "No food matches \"$search\"."
                         filter == FoodFilter.FAVORITES -> "No favorites yet. Foods you eat on three or more days end up here, and so does anything you give a thumbs up."
                         filter == FoodFilter.LESS -> "Nothing here. Foods you have not eaten for a while end up here, and so does anything you give a thumbs down."

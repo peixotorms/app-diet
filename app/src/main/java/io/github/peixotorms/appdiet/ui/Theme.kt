@@ -25,68 +25,56 @@ import io.github.peixotorms.appdiet.R
 import io.github.peixotorms.appdiet.domain.Grade
 import io.github.peixotorms.appdiet.domain.Tone
 
-/** A pale [fill] with [ink] that reads on it, and a stronger [mark] for bars and scales. */
+/** A strong [color], and an [ink] that reads on it. */
 @Immutable
-data class Tint(val fill: Color, val ink: Color, val mark: Color)
+data class Tint(val color: Color, val ink: Color)
 
 /**
- * Black, white and soft grays, with one blue for progress. The only other colors are the health letters, which also
- * say better and worse.
+ * Black, white and soft grays, plus two sets of strong colors that are the same in light and dark: one for the health
+ * letters, and one for charts, scales and changes, from good to very bad.
  */
 @Immutable
 data class DietColors(
-    val grades: List<Tint>,
-    val accent: Color,
+    /** Blue lines are thin, so on white they need a deeper blue than bars and rings do. */
+    val line: Color,
     /** The empty part of rings and bars. */
     val track: Color,
     val grid: Color,
     /** The chosen half of a switch, lifted off its gray background. */
     val raised: Color,
 ) {
-    val good get() = of(Grade.A)
-    val bad get() = of(Grade.E)
+    val good = Tint(Color(0xFF9AE600), Ink)
+    val neutral = Tint(Color(0xFF53EAFD), Ink)
+    val caution = Tint(Color(0xFFFFDF20), Ink)
+    val warning = Tint(Color(0xFFFF8904), Ink)
+    val bad = Tint(Color(0xFFFB2C36), White)
+    val extreme = Tint(Color(0xFF8E51FF), White)
+
+    private val grades = listOf(
+        Tint(Color(0xFF0E8A4A), White), Tint(Color(0xFF73C82C), Ink), Tint(Color(0xFFFBC707), Ink), Tint(Color(0xFFF47216), Ink), Tint(Color(0xFFEF3120), White),
+    )
 
     fun of(grade: Grade) = grades[grade.ordinal]
 
     fun of(tone: Tone) = when (tone) {
-        Tone.GOOD -> of(Grade.A)
-        Tone.CAUTION -> of(Grade.C)
-        Tone.WARNING -> of(Grade.D)
-        Tone.BAD -> of(Grade.E)
+        Tone.GOOD -> good
+        Tone.CAUTION -> caution
+        Tone.WARNING -> warning
+        Tone.BAD -> bad
+        Tone.EXTREME -> extreme
     }
 }
-
-private fun tint(fill: Long, ink: Long, mark: Long) = Tint(Color(fill), Color(ink), Color(mark))
-
-private val lightDiet = DietColors(
-    grades = listOf(
-        tint(0xFFE3F6EB, 0xFF0A7038, 0xFF0F9566), tint(0xFFEDF6DD, 0xFF4B7011, 0xFF93C940), tint(0xFFFDF3D3, 0xFF7F5900, 0xFFFFD54A),
-        tint(0xFFFEEADC, 0xFFA84A0A, 0xFFF28A45), tint(0xFFFDE6E6, 0xFFBE2A30, 0xFFD83F4B),
-    ),
-    accent = Color(0xFF0A6CFF),
-    track = Color(0xFFEBEBEB),
-    grid = Color(0xFFEFEFEF),
-    raised = Color(0xFFFFFFFF),
-)
-
-private val darkDiet = DietColors(
-    grades = listOf(
-        tint(0xFF10301F, 0xFF6BDB9B, 0xFF0F9566), tint(0xFF222E12, 0xFFB3DD7C, 0xFF93C940), tint(0xFF342A0B, 0xFFF4CF67, 0xFFFFD54A),
-        tint(0xFF3A2212, 0xFFFBAE7D, 0xFFF28A45), tint(0xFF3C191B, 0xFFFF9A9A, 0xFFD83F4B),
-    ),
-    accent = Color(0xFF5B9BFF),
-    track = Color(0xFF2C2C2F),
-    grid = Color(0xFF222225),
-    raised = Color(0xFF3A3A3E),
-)
-
-private val LocalDietColors = staticCompositionLocalOf { lightDiet }
-
-val dietColors: DietColors @Composable get() = LocalDietColors.current
 
 private val Ink = Color(0xFF0D0D0D)
 private val White = Color(0xFFFFFFFF)
 private val Fill = Color(0xFFF4F4F4)
+
+private val lightDiet = DietColors(line = Color(0xFF00B8DB), track = Color(0xFFEBEBEB), grid = Color(0xFFEFEFEF), raised = White)
+private val darkDiet = DietColors(line = Color(0xFF53EAFD), track = Color(0xFF2C2C2F), grid = Color(0xFF222225), raised = Color(0xFF3A3A3E))
+
+private val LocalDietColors = staticCompositionLocalOf { lightDiet }
+
+val dietColors: DietColors @Composable get() = LocalDietColors.current
 
 private val lightScheme = lightColorScheme(
     primary = Ink, onPrimary = White, primaryContainer = Fill, onPrimaryContainer = Ink,
@@ -98,7 +86,7 @@ private val lightScheme = lightColorScheme(
     surfaceContainerLowest = White, surfaceContainerLow = White, surfaceContainer = Color(0xFFF7F7F7),
     surfaceContainerHigh = White, surfaceContainerHighest = Fill,
     outline = Color(0xFF8E8E93), outlineVariant = Color(0xFFEAEAEA),
-    error = Color(0xFFBE2A30), onError = White, errorContainer = Color(0xFFFDE6E6), onErrorContainer = Color(0xFF8E1D22),
+    error = Color(0xFFE7000B), onError = White, errorContainer = Color(0xFFFFE2E2), onErrorContainer = Color(0xFF9F0712),
     inverseSurface = Ink, inverseOnSurface = White,
 )
 
@@ -117,7 +105,7 @@ private val darkScheme = darkColorScheme(
     surfaceContainerLowest = Night, surfaceContainerLow = NightSheet, surfaceContainer = NightSheet,
     surfaceContainerHigh = NightSheet, surfaceContainerHighest = NightFill,
     outline = Color(0xFF7C7C82), outlineVariant = Color(0xFF29292C),
-    error = Color(0xFFFF9A9A), onError = Ink, errorContainer = Color(0xFF3C191B), onErrorContainer = Color(0xFFFFC9C9),
+    error = Color(0xFFFF6467), onError = Ink, errorContainer = Color(0xFF4F0B11), onErrorContainer = Color(0xFFFFD9D9),
     inverseSurface = PaleInk, inverseOnSurface = Ink,
 )
 

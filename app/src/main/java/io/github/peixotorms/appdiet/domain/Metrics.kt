@@ -7,7 +7,10 @@ import kotlin.math.roundToInt
 /** A band of a colored scale. [tone] says how good it is, never which color it gets. */
 data class Band(val label: String, val from: Double, val to: Double, val tone: Tone)
 
-enum class Tone { GOOD, CAUTION, WARNING, BAD }
+enum class Tone { GOOD, CAUTION, WARNING, BAD, EXTREME }
+
+/** What a person can weigh, in kg. Anything else is a typing mistake. */
+val bodyWeights = 20.0..400.0
 
 fun age(birthDate: LocalDate, today: LocalDate): Int = Period.between(birthDate, today).years
 
@@ -20,7 +23,7 @@ val bmiBands = listOf(
     Band("Overweight", 25.0, 30.0, Tone.CAUTION),
     Band("Obese I", 30.0, 35.0, Tone.WARNING),
     Band("Obese II", 35.0, 40.0, Tone.BAD),
-    Band("Obese III", 40.0, 45.0, Tone.BAD),
+    Band("Obese III", 40.0, 45.0, Tone.EXTREME),
 )
 
 fun healthyWeightRange(heightCm: Double): ClosedFloatingPointRange<Double> {
@@ -84,6 +87,9 @@ fun bodyMetrics(profile: Profile, currentKg: Double, today: LocalDate): BodyMetr
         healthyKg = healthyWeightRange(profile.heightCm),
     )
 }
+
+/** The body on a day, or null without a profile. */
+fun AppData.bodyOn(date: LocalDate): BodyMetrics? = profile?.let { bodyMetrics(it, weightOn(date) ?: it.startKg, date) }
 
 /** Eating less than this for long needs a doctor's eye. */
 fun lowestSafeKcal(sex: Sex): Int = if (sex == Sex.MALE) 1500 else 1200

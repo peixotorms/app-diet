@@ -7,18 +7,13 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import io.github.peixotorms.appdiet.ai.AiSettings
 import io.github.peixotorms.appdiet.ai.ApiFormat
-import io.github.peixotorms.appdiet.ai.objects
-import io.github.peixotorms.appdiet.domain.Activity
 import io.github.peixotorms.appdiet.domain.Advice
 import io.github.peixotorms.appdiet.domain.AppData
-import io.github.peixotorms.appdiet.domain.Concern
 import io.github.peixotorms.appdiet.domain.Entry
 import io.github.peixotorms.appdiet.domain.Food
 import io.github.peixotorms.appdiet.domain.NutritionSource
 import io.github.peixotorms.appdiet.domain.Nutrients
 import io.github.peixotorms.appdiet.domain.Profile
-import io.github.peixotorms.appdiet.domain.Sex
-import io.github.peixotorms.appdiet.domain.Swap
 import io.github.peixotorms.appdiet.domain.Targets
 import io.github.peixotorms.appdiet.domain.Weight
 import java.time.LocalDate
@@ -32,6 +27,9 @@ private const val NUTRIENT_COLUMNS =
 /**
  * The SQLite file. Dates are days since 1970, nutrients are per 100 g/ml in `foods` and for the whole amount in
  * `entries`. Profile, targets and settings are JSON values in `settings`.
+ *
+ * An update of the app keeps this file. A new table or column needs a higher version here and an ALTER TABLE in
+ * [onUpgrade], never a DROP TABLE, so that everything logged so far stays.
  */
 class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1) {
 
@@ -66,7 +64,7 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
         savedTargets = setting("targets")?.let(::targetsFrom),
         foods = query("SELECT * FROM foods ORDER BY name COLLATE NOCASE") { it.food() },
         entries = query("SELECT * FROM entries ORDER BY day, id") { it.entry() },
-        loggedWeights = query("SELECT * FROM weights ORDER BY day") { Weight(it.day(), it.double("kg")) },
+        loggedWeights = weights(),
         advice = setting("advice")?.let(::adviceFrom),
     )
 
@@ -96,7 +94,7 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
             put("serving", food.serving)
             put("package_size", food.packageSize)
             put("ingredients", food.ingredients)
-            put("concerns", concernsJson(food.concerns))
+            put("concerns", concernsJson(food.concerns).toString())
             put("points", food.points)
             put("reason", food.reason)
             put("source", food.source.name)
@@ -139,6 +137,8 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
         writableDatabase.delete("entries", "id = ?", arrayOf(id.toString()))
     }
 
+    fun weights(): List<Weight> = query("SELECT * FROM weights ORDER BY day") { Weight(it.day(), it.double("kg")) }
+
     fun saveWeight(weight: Weight) {
         val values = ContentValues().apply {
             put("day", weight.date.toEpochDay())
@@ -153,57 +153,11 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
 
     // Settings
 
-    fun saveProfile(p: Profile) = saveSetting(
-        "profile",
-        JSONObject().put("name", p.name).put("sex", p.sex.name).put("birthDate", p.birthDate.toString())
-            .put("heightCm", p.heightCm).put("startDate", p.startDate.toString()).put("startKg", p.startKg)
-            .put("activity", p.activity.name),
-    )
+    fun saveProfile(p: Profile) = saveSetting("profile", p.toJson())
 
-    private fun profileFrom(j: JSONObject) = Profile(
-        name = j.getString("name"),
-        sex = Sex.valueOf(j.getString("sex")),
-        birthDate = LocalDate.parse(j.getString("birthDate")),
-        heightCm = j.getDouble("heightCm"),
-        startDate = LocalDate.parse(j.getString("startDate")),
-        startKg = j.getDouble("startKg"),
-        activity = Activity.valueOf(j.getString("activity")),
-    )
+    fun saveTargets(t: Targets) = saveSetting("targets", t.toJson())
 
-    fun saveTargets(t: Targets) = saveSetting(
-        "targets",
-        JSONObject().put("kcal", t.kcal).put("proteinPct", t.proteinPct).put("carbsPct", t.carbsPct)
-            .put("fatPct", t.fatPct).put("sugar", t.sugar).put("salt", t.salt).putOpt("goalKg", t.goalKg),
-    )
-
-    private fun targetsFrom(j: JSONObject) = Targets(
-        kcal = j.getInt("kcal"),
-        proteinPct = j.getInt("proteinPct"),
-        carbsPct = j.getInt("carbsPct"),
-        fatPct = j.getInt("fatPct"),
-        sugar = j.getDouble("sugar"),
-        salt = j.getDouble("salt"),
-        goalKg = if (j.has("goalKg")) j.getDouble("goalKg") else null,
-    )
-
-    fun saveAdvice(a: Advice) = saveSetting(
-        "advice",
-        JSONObject().put("date", a.date.toString()).put("summary", a.summary).put(
-            "swaps",
-            JSONArray(
-                a.swaps.map {
-                    JSONObject().put("food", it.food).put("problem", it.problem).put("with", it.replaceWith).put("how", it.how)
-                },
-            ),
-        ),
-    )
-
-    private fun adviceFrom(j: JSONObject) = Advice(
-        date = LocalDate.parse(j.getString("date")),
-        summary = j.getString("summary"),
-        swaps = j.getJSONArray("swaps").objects()
-            .map { Swap(it.getString("food"), it.getString("problem"), it.getString("with"), it.getString("how")) },
-    )
+    fun saveAdvice(a: Advice) = saveSetting("advice", a.toJson())
 
     fun saveAiSettings(s: AiSettings) = saveSetting(
         "ai",
@@ -220,6 +174,28 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
             effort = j.getString("effort"),
         )
     } ?: AiSettings()
+
+    /**
+     * Brings a backup in, all or nothing. With [overwrite] the phone is emptied first. Otherwise everything on the phone
+     * stays as it is, and only the days, foods, weights and settings it does not have are added.
+     */
+    fun restore(backup: Backup, overwrite: Boolean): Restored = transaction {
+        val ai = restoredAi(aiSettings(), backup.ai, overwrite)
+        if (overwrite) listOf("entries", "foods", "weights", "settings").forEach { writableDatabase.delete(it, null, null) }
+        val phone = load()
+        val known = knownFoods(backup.foods, phone.foods)
+        val ids = backup.foods.associate { it.id to (known[it.id] ?: saveFood(it.copy(id = 0))) }
+        val entries = backup.entries.filter { it.date !in phone.entriesByDay }
+        entries.forEach { saveEntry(it.copy(foodId = ids[it.foodId])) }
+        val weighed = phone.loggedWeights.map { it.date }.toSet()
+        val weights = backup.weights.filter { it.date !in weighed }
+        weights.forEach(::saveWeight)
+        if (phone.profile == null) backup.profile?.let(::saveProfile)
+        if (phone.savedTargets == null) backup.targets?.let(::saveTargets)
+        if (phone.advice == null) backup.advice?.let(::saveAdvice)
+        saveAiSettings(ai)
+        Restored(entries.distinctBy { it.date }.size, backup.foods.size - known.size, weights.size)
+    }
 
     private fun setting(key: String): JSONObject? =
         readableDatabase.rawQuery("SELECT value FROM settings WHERE key = ?", arrayOf(key))
@@ -272,17 +248,12 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
         serving = orNull("serving") { double(it) },
         packageSize = orNull("package_size") { double(it) },
         ingredients = string("ingredients"),
-        concerns = JSONArray(string("concerns")).objects()
-            .map { Concern(it.getString("name"), it.getString("why"), Concern.Level.valueOf(it.getString("level"))) },
+        concerns = concernsFrom(JSONArray(string("concerns"))),
         points = orNull("points") { long(it).toInt() },
         reason = string("reason"),
         source = NutritionSource.valueOf(string("source")),
         rating = long("rating").toInt(),
     )
-
-    private fun concernsJson(concerns: List<Concern>): String = JSONArray(
-        concerns.map { JSONObject().put("name", it.name).put("why", it.why).put("level", it.level.name) },
-    ).toString()
 
     private fun Cursor.entry() = Entry(
         id = long("id"),
@@ -296,6 +267,9 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
         points = orNull("points") { long(it).toInt() },
     )
 }
+
+/** What a restore added. */
+data class Restored(val days: Int, val foods: Int, val weights: Int)
 
 /** The same thing eaten, with the values [food] has now. */
 fun Entry.of(food: Food) = copy(

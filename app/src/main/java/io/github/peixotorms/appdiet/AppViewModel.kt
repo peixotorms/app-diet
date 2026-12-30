@@ -1,7 +1,9 @@
 package io.github.peixotorms.appdiet
 
 import android.app.Application
+import android.database.sqlite.SQLiteFullException
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -11,8 +13,14 @@ import io.github.peixotorms.appdiet.ai.adviceInstructions
 import io.github.peixotorms.appdiet.ai.adviceRequest
 import io.github.peixotorms.appdiet.ai.askAi
 import io.github.peixotorms.appdiet.ai.parseAdvice
+import io.github.peixotorms.appdiet.data.Backup
+import io.github.peixotorms.appdiet.data.BackupException
 import io.github.peixotorms.appdiet.data.Database
+import io.github.peixotorms.appdiet.data.Restored
+import io.github.peixotorms.appdiet.data.backupOf
 import io.github.peixotorms.appdiet.data.newEntry
+import io.github.peixotorms.appdiet.data.parseBackup
+import io.github.peixotorms.appdiet.data.toJson
 import io.github.peixotorms.appdiet.domain.Entry
 import io.github.peixotorms.appdiet.domain.Food
 import io.github.peixotorms.appdiet.domain.Profile
@@ -20,7 +28,10 @@ import io.github.peixotorms.appdiet.domain.Targets
 import io.github.peixotorms.appdiet.domain.Weight
 import io.github.peixotorms.appdiet.domain.habitScore
 import io.github.peixotorms.appdiet.domain.offenders
+import io.github.peixotorms.appdiet.ui.plural
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +47,9 @@ sealed interface Ask {
     data class Done(val message: String) : Ask
     data class Failed(val message: String) : Ask
 }
+
+/** A short message after something was saved, or could not be. Not a data class: the same words can come twice. */
+class Notice(val text: String, val isError: Boolean = false)
 
 class AppViewModel(application: Application, private val saved: SavedStateHandle) : AndroidViewModel(application) {
     private val app = application as App
@@ -54,6 +68,10 @@ class AppViewModel(application: Application, private val saved: SavedStateHandle
 
     val advice = MutableStateFlow<Ask>(Ask.Idle)
     val connection = MutableStateFlow<Ask>(Ask.Idle)
+    val notice = MutableStateFlow<Notice?>(null)
+
+    /** A backup that was read and is fine, waiting for the user to choose what to do with it. */
+    val backup = MutableStateFlow<Backup?>(null)
 
     init {
         // Nothing saved means a fresh start, so photos still here are left over from a draft that was given up.
@@ -86,7 +104,10 @@ class AppViewModel(application: Application, private val saved: SavedStateHandle
         photos.value = emptyList()
     }
 
-    fun captureUri(): Uri = app.photos.captureUri()
+    /** Photos live in the cache, which Android or the user can empty at any time. */
+    fun refreshPhotos() = changePhotos {}
+
+    fun captureFile(): File = app.photos.captureFile()
 
     fun addCapture() = changePhotos { app.photos.addCapture() }
 
@@ -116,36 +137,84 @@ class AppViewModel(application: Application, private val saved: SavedStateHandle
 
     // Diary
 
-    fun addEntry(food: Food, date: LocalDate, amount: Double) = write { saveEntry(newEntry(food, date, amount)) }
+    fun addEntry(food: Food, date: LocalDate, amount: Double) = write("Added to your day") { saveEntry(newEntry(food, date, amount)) }
 
     /** Moves the entry to another day or changes its amount. */
     fun changeEntry(entry: Entry, date: LocalDate, amount: Double) =
-        write { saveEntry(entry.copy(date = date, amount = amount, nutrients = entry.nutrients * (amount / entry.amount))) }
+        write("Change saved") { saveEntry(entry.copy(date = date, amount = amount, nutrients = entry.nutrients * (amount / entry.amount))) }
 
-    fun deleteEntry(id: Long) = write { deleteEntry(id) }
+    fun deleteEntry(id: Long) = write("Removed") { deleteEntry(id) }
 
-    fun saveWeight(weight: Weight) = write { saveWeight(weight) }
+    fun saveWeight(weight: Weight) = write("Weight saved") { saveWeight(weight) }
 
-    fun deleteWeight(date: LocalDate) = write { deleteWeight(date) }
+    fun deleteWeight(date: LocalDate) = write("Weight deleted") { deleteWeight(date) }
 
     // Foods
 
-    fun saveFood(food: Food, correctDiary: Boolean = false) = write {
+    /** Also corrects what was eaten of it when [correctDiary] is on. */
+    fun saveFood(food: Food, correctDiary: Boolean, then: () -> Unit) = write("Food saved", then) {
         val id = saveFood(food)
         if (correctDiary) correctEntries(food.copy(id = id))
     }
 
-    fun deleteFood(id: Long) = write { deleteFood(id) }
+    /** [rating] is 1, -1, or 0 for no opinion. */
+    fun rateFood(food: Food, rating: Int) =
+        write(if (rating > 0) "Added to favorites" else if (rating < 0) "Marked as less favorite" else "Rating removed") { saveFood(food.copy(rating = rating)) }
 
-    // Profile and settings
+    fun deleteFood(id: Long) = write("Food deleted") { deleteFood(id) }
 
-    fun saveProfile(profile: Profile) = write { saveProfile(profile) }
+    // Profile and settings. [then] runs only when it was saved, so a page that fails to save stays open.
 
-    fun saveTargets(targets: Targets) = write { saveTargets(targets) }
+    fun saveProfile(profile: Profile, then: () -> Unit) = write("Profile saved", then) { saveProfile(profile) }
 
-    fun saveAiSettings(settings: AiSettings) {
+    fun saveTargets(targets: Targets, then: () -> Unit) = write("Target saved", then) { saveTargets(targets) }
+
+    fun saveAiSettings(settings: AiSettings, then: () -> Unit) = save(then) {
+        repository.saveAiSettings(settings)
         connection.value = Ask.Idle
-        app.scope.launch { repository.saveAiSettings(settings) }
+        "AI settings saved"
+    }
+
+    // Backup
+
+    fun exportBackup(file: Uri, withKey: Boolean) = save {
+        val text = backupOf(checkNotNull(data.value), ai.value, withKey, LocalDate.now()).toJson()
+        withContext(Dispatchers.IO) {
+            try {
+                checkNotNull(app.contentResolver.openOutputStream(file, "wt")).use { it.write(text.toByteArray()) }
+            } catch (_: Exception) {
+                throw BackupException("The backup could not be written there. Choose another place.")
+            }
+        }
+        "Backup saved"
+    }
+
+    /** Only reads and checks the file. Nothing changes until [restoreBackup]. */
+    fun openBackup(file: Uri) = save {
+        backup.value = withContext(Dispatchers.IO) {
+            val text = try {
+                checkNotNull(app.contentResolver.openInputStream(file)).use(::readLimited)
+            } catch (e: BackupException) {
+                throw e
+            } catch (_: Exception) {
+                throw BackupException("This file could not be opened.")
+            }
+            parseBackup(text)
+        }
+        null
+    }
+
+    fun restoreBackup(backup: Backup, overwrite: Boolean) = save({ this.backup.value = null }) {
+        val added = repository.restore(backup, overwrite)
+        when {
+            overwrite -> "Backup restored"
+            added == Restored(0, 0, 0) -> "Nothing was missing"
+            else -> "Added " + listOfNotNull(
+                added.days.takeIf { it > 0 }?.let { plural(it, "day") },
+                added.foods.takeIf { it > 0 }?.let { plural(it, "food") },
+                added.weights.takeIf { it > 0 }?.let { plural(it, "weight") },
+            ).joinToString(", ")
+        }
     }
 
     /** Asks about a small picture, because a model that cannot see is no use here. */
@@ -179,8 +248,42 @@ class AppViewModel(application: Application, private val saved: SavedStateHandle
         }
     }
 
-    private fun write(block: Database.() -> Unit) {
-        app.scope.launch { repository.write(block) }
+    private fun write(done: String, then: () -> Unit = {}, block: Database.() -> Unit) = save(then) {
+        repository.write(block)
+        done
+    }
+
+    /** Runs a change and says how it went, with the text [block] returns. */
+    private fun save(then: () -> Unit = {}, block: suspend () -> String?) {
+        app.scope.launch {
+            notice.value = try {
+                block().also { then() }?.let(::Notice)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BackupException) {
+                Notice(e.message.orEmpty(), isError = true)
+            } catch (_: SQLiteFullException) {
+                Notice("Not saved. The phone's storage is full.", isError = true)
+            } catch (e: Exception) {
+                Log.e("Diet", "Not saved", e)
+                Notice("Not saved. Please try again.", isError = true)
+            }
+        }
+    }
+}
+
+/** Decades of logging fit in this. */
+private const val MAX_BACKUP_BYTES = 50_000_000
+
+/** Stops early, so that a video picked by mistake does not fill the memory. */
+private fun readLimited(input: InputStream): String {
+    val bytes = ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) return bytes.toString("UTF-8")
+        bytes.write(buffer, 0, count)
+        if (bytes.size() > MAX_BACKUP_BYTES) throw BackupException("This file is too large to be a Diet backup.")
     }
 }
 

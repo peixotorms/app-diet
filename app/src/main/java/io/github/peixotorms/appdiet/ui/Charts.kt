@@ -31,7 +31,6 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -73,7 +72,6 @@ fun TimeChart(
     start: LocalDate,
     end: LocalDate,
     goal: Double?,
-    color: Color,
     readout: @Composable (selected: Point?) -> Unit,
     description: String,
     modifier: Modifier = Modifier,
@@ -89,7 +87,8 @@ fun TimeChart(
     val ink = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val grid = dietColors.grid
-    val letters = Grade.entries.map { dietColors.of(it).ink }
+    val color = if (kind == ChartKind.LINE) dietColors.line else dietColors.neutral.color
+    val letters = Grade.entries.map { dietColors.of(it) }
     val scale = remember(points, goal, fixed, kind) { fixed?.let { Scale(it.start, it.endInclusive, 20.0) } ?: scaleFor(points, goal, kind) }
     val days = max(1L, ChronoUnit.DAYS.between(start, end) + if (kind == ChartKind.BARS) 1 else 0).toFloat()
 
@@ -126,8 +125,11 @@ fun TimeChart(
                     val y1 = y(if (i == 0) 100.0 else Grade.entries[i - 1].from.toDouble())
                     val y2 = y(grade.from.toDouble())
                     drawLine(grid, Offset(left, y2), Offset(right, y2), 1.dp.toPx())
-                    val text = measurer.measure(grade.name, label.copy(color = letters[i]))
-                    drawText(text, topLeft = Offset((left - text.size.width) / 2, (y1 + y2 - text.size.height) / 2))
+                    val badge = 20.dp.toPx()
+                    val center = Offset(badge / 2, (y1 + y2) / 2)
+                    drawRoundRect(letters[i].color, center - Offset(badge / 2, badge / 2), Size(badge, badge), CornerRadius(badge * 0.3f))
+                    val text = measurer.measure(grade.name, label.copy(color = letters[i].ink))
+                    drawText(text, topLeft = center - Offset(text.size.width / 2f, text.size.height / 2f))
                 }
             } else {
                 var tick = scale.min
@@ -227,13 +229,13 @@ fun GradeShares(shares: Map<Grade, Double>, modifier: Modifier = Modifier) {
     Column(modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             present.forEach { (grade, share) ->
-                Box(Modifier.weight(share.toFloat().coerceAtLeast(0.03f)).height(12.dp).clip(RoundedCornerShape(4.dp)).background(dietColors.of(grade).mark))
+                Box(Modifier.weight(share.toFloat().coerceAtLeast(0.03f)).height(12.dp).clip(RoundedCornerShape(4.dp)).background(dietColors.of(grade).color))
             }
         }
         FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             present.forEach { (grade, share) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(dietColors.of(grade).mark))
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(dietColors.of(grade).color))
                     Text("${grade.name}  ${if (share < 0.01) "under 1" else whole(share * 100)}%", style = MaterialTheme.typography.titleSmall)
                 }
             }

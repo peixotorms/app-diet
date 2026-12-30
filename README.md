@@ -5,25 +5,30 @@ your choice reads photos and notes, fills in calories and macros, and scores how
 
 ## Screens
 
-- **Progress**: calories, macros, sugar and salt of the day against the targets, the diary, and charts from one week to all time with comparisons to a month, six months and a year ago. The buttons at the bottom log a weight, add food, and suggest known foods that fit what is left of the day.
-- **Food**: every food logged so far, with search, favorites and less favorites, nutrition, ingredients and health score.
+- **Progress**: calories of the day against the goal and against what the body burns at rest, macros, sugar and salt, the diary with suggestions of known foods that fit what is left, and charts from one week to all time with comparisons to a month, six months and a year ago.
 - **Health**: how healthy the eating habits are over time, which foods pull the score down, and replacements suggested by the AI.
-- **Profile**: BMI, body fat estimate and energy use, plus the daily targets.
-- **AI settings**, behind the gear in Profile: any OpenAI-compatible endpoint (chat completions or responses), key, model and reasoning effort. No token limit is ever sent.
+- **Track**: photos, a note, or both. A note can also hold body weights, for today or any past date. The scale icon enters a weight without the AI.
+- **Food**: every food logged so far, with search, favorites and less favorites, nutrition, ingredients and health score.
+- **Profile**: BMI, body fat estimate, energy use and daily targets. The menu behind the gear has:
+  - **AI Settings**: any OpenAI-compatible endpoint (chat completions or responses), key, model and reasoning effort. No token limit is ever sent.
+  - **My Profile** and **My Target**: the values the numbers are based on.
+  - **My Data**: export to and import from one JSON file.
 
 ## How it works
 
-- Photos are shrunk to 2048 px, sent once, and deleted as soon as the answer is logged. If reading fails they stay in the draft for another try.
+- The app has its own camera, so one tap takes and attaches a photo. Photos are shrunk to 2048 px, sent once, and deleted as soon as the answer is logged. If reading fails they stay in the draft for another try.
 - A food the AI finds is matched to the saved ones by the AI's own pick, then barcode, then name and brand. Values read from a label update the saved food; estimates never do.
 - Diary entries keep the values of the day they were eaten. Editing a food by hand can correct past entries too.
 - Health letters run from A (85 to 100) to E (below 40) and ignore calories. The rules the AI follows are in `ai/Prompts.kt`.
 - The habit score starts from the average quality of the food, weighted by quantity, and loses up to 30 points for large amounts of unhealthy food and up to 25 for eating it too often. The formula is in `domain/Health.kt`.
 - The API key is encrypted with the Android Keystore. Cloud backup is off.
+- App updates keep the database, and photos waiting to be read are the only thing in the cache.
+- An import is checked as a whole before anything changes, and runs as one transaction. Merging keeps all that is on the phone and adds missing days, weights, foods and settings; a day that already has food is left alone. Overwriting replaces everything. The API key is only exported when asked for. The format is in `data/Backup.kt`.
 
 ## Design
 
-White or near-black, soft grays, and one blue for progress. The only other colors are the pale health letters, which also
-mean better and worse. Colors, type and shapes are in `ui/Theme.kt`, shared parts in `ui/Components.kt`. The typeface is
+White or near-black, soft grays, and few but vivid colors with a fixed meaning: blue is neutral, then green for good, and
+yellow, orange, red and purple for increasingly bad. The health letters have their own five colors. Colors, type and shapes are in `ui/Theme.kt`, shared parts in `ui/Components.kt`. The typeface is
 [Geist](https://github.com/vercel/geist-font), under the license in `GEIST-LICENSE.txt`.
 
 ## Build

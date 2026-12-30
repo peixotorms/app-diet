@@ -8,13 +8,16 @@ import io.github.peixotorms.appdiet.ai.formatValue
 import io.github.peixotorms.appdiet.ai.httpError
 import io.github.peixotorms.appdiet.ai.merge
 import io.github.peixotorms.appdiet.ai.parseAdvice
+import io.github.peixotorms.appdiet.ai.foodRequest
 import io.github.peixotorms.appdiet.ai.parseFoodReply
 import io.github.peixotorms.appdiet.ai.replyText
 import io.github.peixotorms.appdiet.ai.requestBody
+import io.github.peixotorms.appdiet.domain.AppData
 import io.github.peixotorms.appdiet.domain.Concern
 import io.github.peixotorms.appdiet.domain.Food
 import io.github.peixotorms.appdiet.domain.Nutrients
 import io.github.peixotorms.appdiet.domain.NutritionSource
+import io.github.peixotorms.appdiet.domain.Weight
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +28,8 @@ import org.junit.Test
 
 class AiTest {
     private val settings = AiSettings("https://api.example.com/v1", ApiFormat.CHAT, "key", "some-model", "high")
+    private val today = LocalDate.of(2026, 12, 30)
+    private fun parse(text: String) = parseFoodReply(text, today.minusDays(2), today)
     private val photo = "data:image/jpeg;base64,AAAA"
 
     @Test
@@ -84,7 +89,7 @@ class AiTest {
         assertTrue(message { replyText(ApiFormat.CHAT, """{"error":{"message":"no such model"}}""") }.contains("no such model"))
         assertTrue(message { replyText(ApiFormat.CHAT, """{"choices":[{"message":{"content":null}}]}""") }.contains("empty"))
         assertTrue(message { replyText(ApiFormat.RESPONSES, """{"output":[]}""") }.contains("empty"))
-        assertTrue(message { parseFoodReply("I cannot help with that") }.contains("I cannot help"))
+        assertTrue(message { parse("I cannot help with that") }.contains("I cannot help"))
         assertEquals("The server refused the API key. (bad key)", httpError(401, """{"error":{"message":"bad key"}}""").message)
         assertTrue(httpError(502, "<html>").message!!.contains("HTTP 502"))
     }
@@ -94,7 +99,7 @@ class AiTest {
 
     @Test
     fun `reads food out of a code block with sloppy numbers`() {
-        val reply = parseFoodReply(
+        val reply = parse(
             "Here you go:\n```json\n" + item(
                 """{"kcal":"231","fat":"9,5 g","saturated_fat":1.2,"carbs":25,"sugar":"<0.5","fiber":null,"protein":11,"salt":1.1}""",
                 ""","existing_id":null,"nutrition_source":"label","health_points":52,"concerns":[{"name":"E472e","why":"x","level":"LOW"},{"name":"E300","why":"y"}]""",
@@ -110,18 +115,41 @@ class AiTest {
 
     @Test
     fun `turns kilojoules read as kilocalories back`() {
-        val kcal = parseFoodReply(item("""{"kcal":966,"fat":9.5,"carbs":25,"protein":11}""")).items.single().food.per100.kcal
+        val kcal = parse(item("""{"kcal":966,"fat":9.5,"carbs":25,"protein":11}""")).items.single().food.per100.kcal
         assertEquals(231.0, kcal, 1.0)
         // Diet soda and wine have calories that do not come from macros. They stay as they are.
-        assertEquals(85.0, parseFoodReply(item("""{"kcal":85,"fat":0,"carbs":2.6,"protein":0.1}""")).items.single().food.per100.kcal, 0.0)
+        assertEquals(85.0, parse(item("""{"kcal":85,"fat":0,"carbs":2.6,"protein":0.1}""")).items.single().food.per100.kcal, 0.0)
     }
 
     @Test
     fun `impossible items are reported, not logged`() {
-        val reply = parseFoodReply(item("""{"kcal":500,"fat":80,"carbs":60,"protein":10}"""))
+        val reply = parse(item("""{"kcal":500,"fat":80,"carbs":60,"protein":10}"""))
         assertTrue(reply.items.isEmpty())
         assertEquals("Tuna sandwich", reply.skipped.single().what)
-        assertTrue(parseFoodReply("""{"items":[{"name":"X","amount":0,"per_100":{"kcal":1}}]}""").items.isEmpty())
+        assertTrue(parse("""{"items":[{"name":"X","amount":0,"per_100":{"kcal":1}}]}""").items.isEmpty())
+    }
+
+    @Test
+    fun `body weight is read with its date`() {
+        val reply = parse("""{"items":[],"weights":[{"date":"2026-12-24","kg":"81,45 kg"},{"kg":80.123},{"date":null,"kg":80.5}],"skipped":[]}""")
+        assertTrue(reply.items.isEmpty() && reply.skipped.isEmpty())
+        // Without a date it belongs to the day chosen on the screen, and the last value for a day counts.
+        assertEquals(listOf(Weight(LocalDate.of(2026, 12, 24), 81.45), Weight(today.minusDays(2), 80.5)), reply.weights)
+        assertTrue(parse(item("""{"kcal":231,"fat":9.5,"carbs":25,"protein":11}""")).weights.isEmpty())
+    }
+
+    @Test
+    fun `impossible weights and dates are reported, not logged`() {
+        val reply = parse("""{"weights":[{"date":"2026-12-31","kg":81},{"date":"last Friday","kg":81},{"date":"2026-12-30","kg":810},{"date":"2026-12-30"}]}""")
+        assertTrue(reply.weights.isEmpty())
+        assertEquals(4, reply.skipped.size)
+    }
+
+    @Test
+    fun `the request names today and the diary day`() {
+        val text = foodRequest(AppData(null, null, listOf(saved), emptyList(), emptyList(), null), " 2 eggs ", 0, today.minusDays(1), today)
+        assertTrue(text, text.startsWith("Today: 2026-12-30, Wednesday. Diary day: 2026-12-29, Tuesday."))
+        assertTrue(text, text.contains("Note from the user: 2 eggs\n") && text.contains("7 | Crème fraîche | Açor | g |"))
     }
 
     private val saved = Food(

@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -45,11 +44,13 @@ import io.github.peixotorms.appdiet.R
 import io.github.peixotorms.appdiet.domain.AppData
 import io.github.peixotorms.appdiet.domain.Comparison
 import io.github.peixotorms.appdiet.domain.Entry
+import io.github.peixotorms.appdiet.domain.MIN_KCAL_LEFT
 import io.github.peixotorms.appdiet.domain.Metric
 import io.github.peixotorms.appdiet.domain.Nutrients
 import io.github.peixotorms.appdiet.domain.Point
 import io.github.peixotorms.appdiet.domain.Range
 import io.github.peixotorms.appdiet.domain.Targets
+import io.github.peixotorms.appdiet.domain.bodyOn
 import io.github.peixotorms.appdiet.domain.compare
 import io.github.peixotorms.appdiet.domain.grade
 import io.github.peixotorms.appdiet.domain.nutrientSeries
@@ -58,7 +59,7 @@ import java.time.LocalDate
 import kotlin.math.abs
 
 @Composable
-fun ProgressScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: Pages, openProfile: () -> Unit) {
+fun ProgressScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: Pages) {
     // Null follows today, also after midnight.
     var picked by rememberSaveable { mutableStateOf<Long?>(null) }
     val date = picked?.let(LocalDate::ofEpochDay) ?: today
@@ -67,7 +68,6 @@ fun ProgressScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: 
     }
     var showTrend by rememberSaveable { mutableStateOf(false) }
     var choosingDate by rememberSaveable { mutableStateOf(false) }
-    var weighing by rememberSaveable { mutableStateOf(false) }
     var suggesting by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     val ai by model.ai.collectAsStateWithLifecycle()
@@ -94,28 +94,31 @@ fun ProgressScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: 
         else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)) {
             if (data.profile == null) item {
                 Box(Modifier.padding(edge, 8.dp)) {
-                    EmptyNote("Start with your profile", "Your height, age and starting weight are needed for BMI and for the weight chart.", "Fill in profile", openProfile)
+                    EmptyNote("Start with your profile", "Your height, age and starting weight are needed for BMI and for the weight chart.", "Fill in profile", pages::openProfile)
                 }
             }
             if (!ai.isReady) item {
                 Box(Modifier.padding(edge, 8.dp)) {
-                    EmptyNote("Connect your AI", "Reading photos and notes needs an endpoint, a key and a model.", "Open settings", pages::openSettings)
+                    EmptyNote("Connect your AI", "Reading photos and notes needs an endpoint, a key and a model.", "Open AI Settings", pages::openAi)
                 }
             }
             item { WeekStrip(data, date, today, ::show) }
-            item { DaySummary(data.totals(date), data.targets) }
-            item { Diary(data.entriesByDay[date].orEmpty(), if (date == today) "today" else "on ${shortDate(date)}") { editing = it.id } }
+            item { DaySummary(data.totals(date), data.targets, data.bodyOn(date)?.restingKcal) }
+            item {
+                Row(Modifier.fillMaxWidth().padding(start = edge, end = edge, top = 28.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle(if (date == today) "Eaten today" else "Eaten on ${shortDate(date)}", Modifier.weight(1f))
+                    // Ideas are for what is left today, so there are none for other days or once the limit is reached.
+                    if (date == today) {
+                        SoftButton("Suggest", { suggesting = true }, enabled = data.targets.kcal - data.totals(today).kcal >= MIN_KCAL_LEFT, compact = true)
+                    }
+                }
+            }
+            item { Diary(data.entriesByDay[date].orEmpty()) { editing = it.id } }
         }
-        AnalysisNote(analysis, onOpen = pages::openAddFood, onClose = model::resetAnalysis)
-        Row(Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SoftButton("Weight", { weighing = true })
-            PrimaryButton("Add food", pages::openAddFood, Modifier.weight(1f), icon = R.drawable.ic_add)
-            SoftButton("Suggest", { suggesting = true })
-        }
+        AnalysisNote(analysis, onOpen = { pages.tab = Tab.TRACK }, onClose = model::resetAnalysis)
     }
 
     if (choosingDate) DateDialog(date, today, { choosingDate = false }) { show(it); choosingDate = false }
-    if (weighing) WeightSheet(model, data, today) { weighing = false }
     if (suggesting) SuggestionsSheet(data, today) { suggesting = false }
     data.entries.find { it.id == editing }?.let { EntrySheet(model, it, today) { editing = null } }
 }
@@ -127,6 +130,7 @@ private fun WeekStrip(data: AppData, date: LocalDate, today: LocalDate, onPick: 
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         (6L downTo 0L).map(last::minusDays).forEach { day ->
             val kcal = data.totals(day).kcal
+            val tint = dayTint(kcal, data.targets.kcal, data.bodyOn(day)?.restingKcal)
             Column(
                 Modifier.weight(1f).clip(MaterialTheme.shapes.medium).clickable { onPick(day) }.padding(vertical = 6.dp)
                     .semantics(mergeDescendants = true) { contentDescription = "${dayAndMonth(day, today)}, ${whole(kcal)} kcal" },
@@ -137,7 +141,7 @@ private fun WeekStrip(data: AppData, date: LocalDate, today: LocalDate, onPick: 
                 if (day == date) Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
                     Text("${day.dayOfMonth}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimary)
                 }
-                else Ring(kcal / data.targets.kcal, dietColors.accent, Modifier.size(38.dp), 2.5.dp) {
+                else Ring(kcal / data.targets.kcal, tint.color, Modifier.size(38.dp), 2.5.dp) {
                     Text("${day.dayOfMonth}", style = MaterialTheme.typography.titleSmall)
                 }
             }
@@ -145,21 +149,40 @@ private fun WeekStrip(data: AppData, date: LocalDate, today: LocalDate, onPick: 
     }
 }
 
+/** Blue within both limits, then yellow, orange and red. */
 @Composable
-private fun DaySummary(eaten: Nutrients, targets: Targets) = Column(Modifier.padding(horizontal = edge)) {
+private fun dayTint(kcal: Double, goal: Int, resting: Int?): Tint {
+    val overGoal = kcal > goal
+    val overResting = kcal > (resting ?: goal)
+    return when {
+        overGoal && overResting -> dietColors.bad
+        overGoal -> dietColors.warning
+        overResting -> dietColors.caution
+        else -> dietColors.neutral
+    }
+}
+
+/** [resting] is what the body burns without moving. Eating less than that always loses weight. */
+@Composable
+private fun DaySummary(eaten: Nutrients, targets: Targets, resting: Int?) = Column(Modifier.padding(horizontal = edge)) {
     val left = targets.kcal - eaten.kcal
     val over = left < 0
     Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Ring(eaten.kcal / targets.kcal, if (over) dietColors.bad.mark else dietColors.accent, Modifier.size(184.dp)) {
+        Ring(eaten.kcal / targets.kcal, dayTint(eaten.kcal, targets.kcal, resting).color, Modifier.size(184.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(whole(abs(left)), style = MaterialTheme.typography.displayMedium, color = if (over) dietColors.bad.ink else Color.Unspecified)
+                Text(whole(abs(left)), style = MaterialTheme.typography.displayMedium)
                 Muted(if (over) "kcal over" else "kcal left")
             }
         }
-        Column(Modifier.padding(start = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.padding(start = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Figure("Eaten", "${whole(eaten.kcal)} kcal")
             Figure("Goal", "${whole(targets.kcal.toDouble())} kcal")
-            Figure("Of goal", "${whole(eaten.kcal / targets.kcal * 100)}%")
+            if (resting != null) Column {
+                Figure("Max for break-even", "${whole(resting.toDouble())} kcal")
+                val room = resting - eaten.kcal
+                if (room >= 0) Muted("${whole(room)} kcal left")
+                else Text("${whole(-room)} kcal over", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            }
         }
     }
     Panel {
@@ -188,7 +211,7 @@ private fun Amount(name: String, eaten: Double, goal: Double, modifier: Modifier
     Column(modifier) {
         Muted(name)
         Text("${grams(eaten)} g", style = MaterialTheme.typography.titleLarge)
-        Meter(if (goal > 0) eaten / goal else 1.0, if (over) dietColors.bad.mark else MaterialTheme.colorScheme.onSurface, Modifier.padding(top = 6.dp, bottom = 6.dp))
+        Meter(if (goal > 0) eaten / goal else 1.0, if (over) dietColors.bad.color else MaterialTheme.colorScheme.onSurface, Modifier.padding(top = 6.dp, bottom = 6.dp))
         Text(
             when {
                 over -> "${grams(eaten - goal)} g over limit"
@@ -196,14 +219,13 @@ private fun Amount(name: String, eaten: Double, goal: Double, modifier: Modifier
                 else -> "${whole(if (goal > 0) eaten / goal * 100 else 0.0)}% of ${grams(goal)} g"
             },
             style = MaterialTheme.typography.bodySmall, maxLines = 1,
-            color = if (over) dietColors.bad.ink else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
 @Composable
-private fun Diary(entries: List<Entry>, whenText: String, onOpen: (Entry) -> Unit) = Column(Modifier.padding(top = 28.dp)) {
-    SectionTitle("Eaten $whenText", Modifier.padding(start = edge, end = edge, bottom = 6.dp))
+private fun Diary(entries: List<Entry>, onOpen: (Entry) -> Unit) = Column {
     if (entries.isEmpty()) Muted("Nothing logged yet.", Modifier.padding(horizontal = edge))
     entries.forEach { entry ->
         ListRow(
@@ -222,13 +244,21 @@ private fun AnalysisNote(analysis: Analysis, onOpen: () -> Unit, onClose: () -> 
         Analysis.Idle -> return
         is Analysis.Running -> "Reading your food" to "Open"
         is Analysis.Failed -> "The food could not be read" to "Open"
-        is Analysis.Done -> "Added ${plural(analysis.result.logged.size, "food")}" to "Review"
+        is Analysis.Done -> {
+            val foods = analysis.result.logged.size
+            val weighed = analysis.result.weights.isNotEmpty()
+            when {
+                foods == 0 -> "Weight saved"
+                weighed -> "Added ${plural(foods, "food")} and your weight"
+                else -> "Added ${plural(foods, "food")}"
+            } to "Review"
+        }
     }
-    Surface(Modifier.padding(horizontal = edge), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    Surface(Modifier.padding(horizontal = edge, vertical = 10.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (analysis is Analysis.Running) CircularProgressIndicator(Modifier.padding(end = 12.dp).size(18.dp), strokeWidth = 2.dp)
             Text(text, Modifier.weight(1f).padding(vertical = 16.dp), style = MaterialTheme.typography.titleSmall)
-            TextButton(onOpen) { Text(action, color = dietColors.accent, style = MaterialTheme.typography.labelLarge) }
+            TextButton(onOpen) { Text(action, style = MaterialTheme.typography.labelLarge) }
             if (analysis !is Analysis.Running) IconButton(onClose) { AppIcon(R.drawable.ic_close, "Dismiss", Modifier.size(20.dp)) }
         }
     }
@@ -259,7 +289,6 @@ private fun TrendView(data: AppData, today: LocalDate, modifier: Modifier) = Col
                 start = start,
                 end = today,
                 goal = metric.goal(data.targets),
-                color = dietColors.accent,
                 readout = { TrendReadout(metric, points, it, data) },
                 description = "${metric.label}, ${range.label}. Latest ${metricText(metric, points.last().value)} ${metric.unit}.",
             )
@@ -326,7 +355,7 @@ private fun Comparisons(rows: List<Comparison>, metric: Metric) {
             if (change == null || percent == null) {
                 Muted("No data")
             } else {
-                val tint = when (row.better) { true -> dietColors.good; false -> dietColors.bad; null -> null }
+                val tint = when (row.better) { true -> dietColors.good; false -> dietColors.bad; null -> dietColors.neutral }
                 val meaning = when (row.better) { true -> "better"; false -> "worse"; null -> "no change" }
                 val arrow = if (row.better == null) "" else if (change > 0) "↑ " else "↓ "
                 Tag(

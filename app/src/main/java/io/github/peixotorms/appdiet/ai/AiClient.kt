@@ -91,7 +91,7 @@ fun replyText(format: ApiFormat, body: String): String {
     val json = try {
         JSONObject(body)
     } catch (_: JSONException) {
-        throw AiException("The server did not answer with JSON. Check the endpoint in Settings.")
+        throw AiException("The server did not answer with JSON. Check the endpoint in AI Settings.")
     }
     errorMessage(json)?.let { throw AiException(it) }
     val text = when (format) {
@@ -109,7 +109,7 @@ fun replyText(format: ApiFormat, body: String): String {
             .flatMap { it.optJSONArray("content")?.objects().orEmpty() }
             .joinToString("") { it.optString("text").ifEmpty { it.optString("refusal") } }
     }
-    if (text.isBlank()) throw AiException("The model sent an empty answer. Try again, or pick another model in Settings.")
+    if (text.isBlank()) throw AiException("The model sent an empty answer. Try again, or pick another model in AI Settings.")
     return text
 }
 
@@ -138,11 +138,11 @@ fun httpError(status: Int, body: String): AiException {
 
 /** Sends one question and waits for the whole answer. Cancelling the coroutine closes the connection. */
 suspend fun askAi(settings: AiSettings, instructions: String, text: String, images: List<String> = emptyList()): String {
-    if (!settings.isReady) throw AiException("Add your AI endpoint and model in Settings first.")
+    if (!settings.isReady) throw AiException("Add your AI endpoint and model in AI Settings first.")
     val url = try {
         URL(settings.url)
     } catch (_: MalformedURLException) {
-        throw AiException("The endpoint in Settings is not a valid address.")
+        throw AiException("The endpoint in AI Settings is not a valid address.")
     }
     return suspendCancellableCoroutine { continuation ->
         val connection = url.openConnection() as HttpURLConnection
@@ -184,7 +184,7 @@ private fun HttpURLConnection.exchange(settings: AiSettings, body: JSONObject): 
 private fun readable(e: Exception, url: URL): Exception = when (e) {
     is AiException -> e
     is UnknownHostException -> AiException("Cannot reach ${url.host}. Check the internet connection and the endpoint.")
-    is ConnectException -> AiException("Nothing answers at ${url.host}. Check the endpoint in Settings.")
+    is ConnectException -> AiException("Nothing answers at ${url.host}. Check the endpoint in AI Settings.")
     is SocketTimeoutException -> AiException("The server took too long to answer. Try again, or lower the reasoning effort.")
     is IOException -> AiException("The connection was lost before the answer arrived. Try again.")
     else -> AiException("Could not send the request: ${e.message}")
