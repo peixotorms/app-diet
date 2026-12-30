@@ -213,7 +213,9 @@ class DomainTest {
         assertTrue(ideas.isNotEmpty())
         assertTrue(ideas.all { it.total.kcal <= 400.0 })
         assertTrue(ideas.none { idea -> idea.portions.any { it.food.name == "Liver" } })
-        assertTrue(ideas.first().portions.none { it.food.name in listOf("Candy", "Ham") })
+        assertTrue(ideas.none { idea -> idea.portions.any { it.food.name in listOf("Candy", "Ham") } })
+        // With nothing better at hand, they are still offered.
+        assertEquals(setOf("Candy", "Ham"), suggest(data(foods = foods.filter { it.points!! < 40 }), eaten, today).flatMap { i -> i.portions.map { it.food.name } }.toSet())
         assertEquals(ideas.size, ideas.map { i -> i.portions.map { it.food.id }.toSet() }.toSet().size)
     }
 

@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** What happened to one food of an AI answer. */
-data class Logged(val entryId: Long, val isNew: Boolean, val changes: List<Change>, val amountNote: String)
+data class Logged(val entryId: Long, val isNew: Boolean, val changes: List<Change>, val amount: Double, val amountNote: String)
 
 data class LogResult(val date: LocalDate, val logged: List<Logged>, val skipped: List<Skipped>)
 
@@ -55,6 +55,7 @@ class Repository(private val db: Database) {
                     entryId = saveEntry(newEntry(stored, date, found.amount)),
                     isNew = saved == null,
                     changes = merge?.changes.orEmpty(),
+                    amount = found.amount,
                     amountNote = found.amountNote,
                 )
             }

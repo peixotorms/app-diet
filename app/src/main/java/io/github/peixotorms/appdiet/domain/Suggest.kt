@@ -19,7 +19,8 @@ const val MIN_KCAL_LEFT = 40.0
 
 /**
  * Picks foods the user already knows that fit the calories, macros, sugar and salt left today. It never goes over the
- * calories. Healthier foods and favorites come first, and disliked foods are left out.
+ * calories. Healthier foods and favorites come first. Disliked foods are left out, and so are E and F foods as long as
+ * there is anything else.
  */
 fun suggest(data: AppData, eaten: Nutrients, today: LocalDate, limit: Int = 8): List<Suggestion> {
     val t = data.targets
@@ -35,8 +36,8 @@ fun suggest(data: AppData, eaten: Nutrients, today: LocalDate, limit: Int = 8): 
 
     class Candidate(val portion: Portion, val bonus: Double)
 
-    val candidates = data.foods
-        .filter { it.rating >= 0 && it.per100.kcal > 5 }
+    val edible = data.foods.filter { it.rating >= 0 && it.per100.kcal > 5 }
+    val candidates = edible.filter { (it.points ?: Grade.D.from) >= Grade.D.from }.ifEmpty { edible }
         .flatMap { food ->
             val usage = data.usage[food.id]
             val typical = usage?.typicalAmount ?: food.serving ?: if (food.isDrink) 250.0 else 100.0

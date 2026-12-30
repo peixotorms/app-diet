@@ -1,10 +1,8 @@
 package io.github.peixotorms.appdiet.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +35,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -99,25 +98,20 @@ fun TimeChart(
         if (kind == ChartKind.BARS) (ChronoUnit.DAYS.between(start, p.from) + (ChronoUnit.DAYS.between(p.from, p.to) + 1) / 2f) / days
         else ChronoUnit.DAYS.between(start, p.to) / days
 
+    fun PointerInputScope.nearest(x: Float): Int? {
+        val left = LEFT_AXIS.dp.toPx()
+        val t = (x - left) / (size.width - left - RIGHT_PAD.dp.toPx())
+        return points.indices.minByOrNull { abs(position(points[it]) - t) }
+    }
+
     Column(modifier) {
         readout(selected?.let(points::getOrNull))
         Canvas(
             Modifier.fillMaxWidth().padding(top = 8.dp).height(200.dp)
                 .semantics { contentDescription = description }
-                .pointerInput(points) {
-                    fun pick(x: Float) {
-                        val left = LEFT_AXIS.dp.toPx()
-                        val t = (x - left) / (size.width - left - RIGHT_PAD.dp.toPx())
-                        selected = points.indices.minByOrNull { abs(position(points[it]) - t) }
-                    }
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        pick(down.position.x)
-                        // Only sideways drags belong to the chart; up and down still scroll the page.
-                        val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume(); pick(change.position.x) }
-                        if (drag != null) horizontalDrag(drag.id) { it.consume(); pick(it.position.x) }
-                    }
-                },
+                .pointerInput(points) { detectTapGestures { selected = nearest(it.x) } }
+                // Only sideways drags belong to the chart; up and down still scroll the page.
+                .pointerInput(points) { detectHorizontalDragGestures { change, _ -> selected = nearest(change.position.x) } },
         ) {
             val left = LEFT_AXIS.dp.toPx()
             val right = size.width - RIGHT_PAD.dp.toPx()

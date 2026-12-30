@@ -210,9 +210,11 @@ private fun ColumnScope.Added(model: AppViewModel, data: AppData, result: LogRes
         if (entries.isEmpty()) Panel { Muted("Everything from this answer was removed.") }
         entries.forEach { (logged, entry) ->
             Panel(padding = 0.dp) {
+                // "Whole package" is no longer true once the amount was corrected.
+                val note = logged.amountNote.takeIf { it.isNotEmpty() && entry.amount == logged.amount }
                 ListRow(
                     entry.name,
-                    listOf(entry.brand, amountText(entry.amount, entry.unit) + if (logged.amountNote.isEmpty()) "" else " (${logged.amountNote})")
+                    listOf(entry.brand, amountText(entry.amount, entry.unit) + note?.let { " ($it)" }.orEmpty())
                         .filter(String::isNotEmpty).joinToString(", "),
                     "${whole(entry.nutrients.kcal)} kcal",
                     onClick = { editing = entry.id },

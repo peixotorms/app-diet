@@ -18,7 +18,8 @@ android {
     defaultConfig {
         applicationId = "io.github.peixotorms.appdiet"
         minSdk = 28
-        targetSdk = 37
+        // From 37 on, Android blocks servers on the home network unless the user grants a permission.
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
     }

@@ -72,8 +72,8 @@ fun WeightSheet(model: AppViewModel, data: AppData, today: LocalDate, onDismiss:
     ) { Text(if (data.loggedWeights.any { it.date == date }) "Replace weight of this day" else "Save weight") }
 
     if (data.loggedWeights.isNotEmpty()) {
-        Text("Logged", Modifier.padding(top = 20.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
-        data.loggedWeights.asReversed().take(30).forEach { w ->
+        Text("Last weigh-ins", Modifier.padding(top = 20.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+        data.loggedWeights.asReversed().take(10).forEach { w ->
             Hairline()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(longDate(w.date), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)

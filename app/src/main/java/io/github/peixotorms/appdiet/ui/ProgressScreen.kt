@@ -229,7 +229,7 @@ private fun AnalysisStrip(analysis: Analysis, onOpen: () -> Unit, onClose: () ->
             }
             Text(text, Modifier.weight(1f).padding(vertical = 14.dp), style = MaterialTheme.typography.titleSmall)
             TextButton(onOpen) { Text(action, color = MaterialTheme.colorScheme.inverseOnSurface, fontWeight = FontWeight.Bold) }
-            if (analysis is Analysis.Done) IconButton(onClose) { AppIcon(R.drawable.ic_close, "Dismiss") }
+            if (analysis !is Analysis.Running) IconButton(onClose) { AppIcon(R.drawable.ic_close, "Dismiss") }
         }
     }
 }
