@@ -261,13 +261,16 @@ private fun TrendView(data: AppData, today: LocalDate, modifier: Modifier) = Col
                 goal = metric.goal(data.targets),
                 color = dietColors.accent,
                 readout = { TrendReadout(metric, points, it, data) },
-                description = "${metric.label}, ${range.label}. Latest ${grams(points.last().value)} ${metric.unit}.",
+                description = "${metric.label}, ${range.label}. Latest ${metricText(metric, points.last().value)} ${metric.unit}.",
             )
         }
         RangePicker(range, { range = it }, Modifier.padding(top = 14.dp))
         Comparisons(remember(data, metric, today) { data.compare(metric, today) }, metric)
     }
 }
+
+/** Weight keeps its decimal, grams and calories do not need one. */
+private fun metricText(metric: Metric, value: Double) = if (metric == Metric.WEIGHT) oneDecimal(value).removeSuffix(".0") else grams(value)
 
 @Composable
 fun RangePicker(range: Range, onChange: (Range) -> Unit, modifier: Modifier = Modifier) =
@@ -295,7 +298,7 @@ private fun TrendReadout(metric: Metric, points: List<Point>, selected: Point?, 
         metric.goal(data.targets)?.let { goal ->
             val started = data.weights.firstOrNull()?.kg
             Column(horizontalAlignment = Alignment.End) {
-                Text("${grams(goal)} ${metric.unit}", style = MaterialTheme.typography.titleLarge)
+                Text("${metricText(metric, goal)} ${metric.unit}", style = MaterialTheme.typography.titleLarge)
                 Muted(
                     if (metric == Metric.SUGAR || metric == Metric.SALT) "Limit"
                     else if (isWeight && started != null && abs(goal - started) > 0.05)
