@@ -5,12 +5,13 @@ your choice reads photos and notes, fills in calories and macros, and scores how
 
 ## Screens
 
-- **Progress**: calories of the day against the goal and against what the body burns at rest, macros, sugar and salt, the diary with suggestions of known foods that fit what is left, and charts from one week to all time with comparisons to a month, six months and a year ago.
+- **Progress**: calories of the day against the goal, the weight against a month ago, macros, sugar and salt, the diary with suggestions of known foods that fit what is left, and charts from one week to all time with comparisons to a month, six months and a year ago.
 - **Health**: how healthy the eating habits are over time, which foods pull the score down, and replacements suggested by the AI.
 - **Track**: photos, a note, or both. A note can also hold body weights, for today or any past date. The scale icon enters a weight without the AI.
 - **Food**: every food logged so far, with search, favorites and less favorites, nutrition, ingredients and health score.
 - **Profile**: BMI, body fat estimate, energy use and daily targets. The menu behind the gear has:
   - **AI Settings**: any OpenAI-compatible endpoint (chat completions or responses), key, model and reasoning effort. No token limit is ever sent.
+  - **App Settings**: light mode, dark mode, or the same as the phone.
   - **My Profile** and **My Target**: the values the numbers are based on.
   - **My Data**: export to and import from one JSON file.
 

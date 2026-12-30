@@ -1,9 +1,11 @@
 package io.github.peixotorms.appdiet.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -26,12 +28,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.peixotorms.appdiet.AppViewModel
 import io.github.peixotorms.appdiet.Ask
+import io.github.peixotorms.appdiet.Look
 import io.github.peixotorms.appdiet.R
 import io.github.peixotorms.appdiet.ai.AiSettings
 import io.github.peixotorms.appdiet.ai.ApiFormat
+import io.github.peixotorms.appdiet.changeLook
+import io.github.peixotorms.appdiet.look
 
 @Composable
-fun SettingsPage(model: AppViewModel, pages: Pages) {
+fun AiPage(model: AppViewModel, pages: Pages) {
     val saved by model.ai.collectAsStateWithLifecycle()
     val connection by model.connection.collectAsStateWithLifecycle()
     // Not saveable: an API key does not belong in the state Android writes to disk.
@@ -79,6 +84,21 @@ fun SettingsPage(model: AppViewModel, pages: Pages) {
             val testing = connection is Ask.Running
             SoftButton(if (testing) "Testing" else "Test", { model.testConnection(draft) }, Modifier.weight(1f), enabled = draft.isReady && !testing, busy = testing)
             PrimaryButton("Save", { model.saveAiSettings(draft, pages::back) }, Modifier.weight(1f), enabled = draft != saved)
+        }
+    }
+}
+
+/** Choices about the app itself. They apply at once, so there is nothing to save. */
+@Composable
+fun AppPage(pages: Pages) {
+    val activity = LocalActivity.current ?: return
+    var look by remember { mutableStateOf(activity.look) }
+    Column(Modifier.fillMaxSize()) {
+        PageBar("App Settings", pages::back)
+        Column(Modifier.padding(horizontal = edge), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionTitle("Light or dark mode")
+            Segmented(Look.entries, look, Look::label, { look = it; activity.changeLook(it) }, Modifier.fillMaxWidth())
+            Muted("Automatic follows your phone.")
         }
     }
 }

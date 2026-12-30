@@ -56,6 +56,7 @@ private fun SettingsMenu(pages: Pages) = Box {
             onClick = { open = false; page() },
         )
         item("AI Settings", R.drawable.ic_tune, pages::openAi)
+        item("App Settings", R.drawable.ic_toggle, pages::openApp)
         item("My Profile", R.drawable.ic_nav_person, pages::openProfile)
         item("My Target", R.drawable.ic_target, pages::openTarget)
         item("My Data", R.drawable.ic_data, pages::openData)
