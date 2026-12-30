@@ -12,8 +12,7 @@ enum class Grade(val from: Int, val title: String, val meaning: String) {
     B(70, "Good", "Simply made from a short list of kitchen ingredients. Cheese, plain yoghurt, wholegrain bread, fish canned in olive oil."),
     C(55, "Fair", "Processed, with some refined ingredients, or a moderate amount of salt or sugar, and few mild additives."),
     D(40, "Poor", "Heavily processed, with several additives or a lot of sugar, salt or refined oil. Keep it occasional."),
-    E(20, "Bad", "Made mostly from industrial ingredients: sweeteners, colours, nitrites, flavour enhancers, or very high in sugar or salt."),
-    F(0, "Harmful", "Little food left in it, with harmful ingredients in large amounts. Sugary soft drinks, energy drinks, candy, many cured sausages."),
+    E(0, "Bad", "Made mostly from industrial ingredients such as sweeteners, colours and nitrites, or very high in sugar or salt. Soft drinks, candy, chips, many cured meats."),
     ;
 
     companion object {
@@ -30,12 +29,12 @@ private const val UNHEALTHY_BELOW = 55
 /** Bites this small (in portions) do not make a day an unhealthy one. */
 private const val TRACE_PORTION = 0.05
 
-/** How much one unhealthy portion weighs: D 0.4, E 0.7, F 1. */
-private fun harm(points: Int): Double = when (Grade.of(points)) {
-    Grade.D -> 0.4
-    Grade.E -> 0.7
-    Grade.F -> 1.0
-    else -> 0.0
+/** How much one unhealthy portion weighs. Within E, the worst foods such as sugary cola weigh more than the rest. */
+private fun harm(points: Int): Double = when {
+    points >= UNHEALTHY_BELOW -> 0.0
+    points >= Grade.D.from -> 0.4
+    points >= 20 -> 0.7
+    else -> 1.0
 }
 
 /**

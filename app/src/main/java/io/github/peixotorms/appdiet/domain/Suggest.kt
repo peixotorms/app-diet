@@ -2,6 +2,8 @@ package io.github.peixotorms.appdiet.domain
 
 import java.time.LocalDate
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -19,8 +21,8 @@ const val MIN_KCAL_LEFT = 40.0
 
 /**
  * Picks foods the user already knows that fit the calories, macros, sugar and salt left today. It never goes over the
- * calories. Healthier foods and favorites come first. Disliked foods are left out, and so are E and F foods as long as
- * there is anything else.
+ * calories. Healthier foods and favorites come first. Disliked foods are left out, and so are E foods as long as there
+ * is anything else.
  */
 fun suggest(data: AppData, eaten: Nutrients, today: LocalDate, limit: Int = 8): List<Suggestion> {
     val t = data.targets
@@ -93,4 +95,15 @@ fun roundAmount(amount: Double): Double {
         else -> 10
     }
     return max(1, (amount / step).roundToInt()) * step.toDouble()
+}
+
+/** The next amount up or down when tapping plus or minus: small steps for small amounts. */
+fun stepAmount(amount: Double, up: Boolean): Double {
+    val step = when {
+        amount < 20 || amount == 20.0 && !up -> 1.0
+        amount < 100 || amount == 100.0 && !up -> 5.0
+        else -> 10.0
+    }
+    val next = if (up) floor(amount / step + 1e-9) * step + step else ceil(amount / step - 1e-9) * step - step
+    return max(1.0, next)
 }

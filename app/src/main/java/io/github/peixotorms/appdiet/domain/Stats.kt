@@ -4,14 +4,14 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
-enum class Range(val label: String, val days: Long?) {
-    WEEK("1 week", 7),
-    MONTH("1 month", 30),
-    QUARTER("3 months", 91),
-    HALF("6 months", 182),
-    YEAR("1 year", 365),
-    TWO_YEARS("2 years", 730),
-    ALL("All time", null),
+enum class Range(val label: String, val short: String, val days: Long?) {
+    WEEK("1 week", "1W", 7),
+    MONTH("1 month", "1M", 30),
+    QUARTER("3 months", "3M", 91),
+    HALF("6 months", "6M", 182),
+    YEAR("1 year", "1Y", 365),
+    TWO_YEARS("2 years", "2Y", 730),
+    ALL("All time", "All", null),
     ;
 
     fun start(today: LocalDate, first: LocalDate?): LocalDate =

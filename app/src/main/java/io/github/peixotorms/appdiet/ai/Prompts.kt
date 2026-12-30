@@ -89,7 +89,7 @@ private fun usualPortion(data: AppData, food: Food): String =
     (data.usage[food.id]?.typicalAmount ?: food.serving ?: food.packageSize)?.roundToInt()?.toString() ?: ""
 
 val adviceInstructions = """
-You help one person eat healthier food. You get a summary of what they ate and a health score for each food (100 is best, letters A to F). The score is about processing, additives, sugar and salt, not about calories or weight.
+You help one person eat healthier food. You get a summary of what they ate and a health score for each food (100 is best, letters A to E). The score is about processing, additives, sugar and salt, not about calories or weight.
 
 Suggest realistic changes for the unhealthy foods that matter most: those eaten often, or in large quantities. A small amount once in a while is fine, so leave those out and do not moralise.
 - Prefer replacements from the list of healthier foods this person already eats and likes. Otherwise name an ordinary supermarket food that fills the same role: the same moment, texture or craving.
@@ -121,7 +121,7 @@ fun adviceRequest(data: AppData, score: HabitScore, offenders: List<Offender>, t
     appendLine()
     appendLine("Healthier foods this person already eats (name | score | days eaten | favorite):")
     data.foods
-        .filter { (it.grade ?: Grade.F) <= Grade.B && it.rating >= 0 }
+        .filter { (it.grade ?: Grade.E) <= Grade.B && it.rating >= 0 }
         .sortedByDescending { data.usage[it.id]?.days ?: 0 }
         .take(30)
         .forEach { f ->

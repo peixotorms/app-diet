@@ -23,6 +23,7 @@ import io.github.peixotorms.appdiet.domain.habitSeries
 import io.github.peixotorms.appdiet.domain.liking
 import io.github.peixotorms.appdiet.domain.nutrientSeries
 import io.github.peixotorms.appdiet.domain.offenders
+import io.github.peixotorms.appdiet.domain.stepAmount
 import io.github.peixotorms.appdiet.domain.suggest
 import io.github.peixotorms.appdiet.domain.suggestedKcal
 import io.github.peixotorms.appdiet.domain.weightOn
@@ -116,7 +117,7 @@ class DomainTest {
 
     @Test
     fun `letters cover the whole scale`() {
-        assertEquals(listOf(Grade.F, Grade.F, Grade.E, Grade.D, Grade.C, Grade.B, Grade.A, Grade.A), listOf(0, 19, 20, 54, 55, 70, 85, 100).map(Grade::of))
+        assertEquals(listOf(Grade.E, Grade.E, Grade.D, Grade.D, Grade.C, Grade.B, Grade.A, Grade.A), listOf(0, 39, 40, 54, 55, 70, 85, 100).map(Grade::of))
         val shares = data(listOf(ate("a", 0, 90, 300.0), ate("b", 0, 10, 100.0))).habitScore(today, today)!!.shares
         assertEquals(0.75, shares[Grade.A]!!, 1e-9)
         assertEquals(1.0, shares.values.sum(), 1e-9)
@@ -217,6 +218,12 @@ class DomainTest {
         // With nothing better at hand, they are still offered.
         assertEquals(setOf("Candy", "Ham"), suggest(data(foods = foods.filter { it.points!! < 40 }), eaten, today).flatMap { i -> i.portions.map { it.food.name } }.toSet())
         assertEquals(ideas.size, ideas.map { i -> i.portions.map { it.food.id }.toSet() }.toSet().size)
+    }
+
+    @Test
+    fun `plus and minus use steps that suit the amount`() {
+        assertEquals(listOf(6.0, 20.0, 25.0, 100.0, 110.0, 180.0), listOf(5.0, 19.0, 20.0, 98.0, 100.0, 178.0).map { stepAmount(it, up = true) })
+        assertEquals(listOf(1.0, 19.0, 20.0, 95.0, 100.0, 170.0), listOf(1.0, 20.0, 25.0, 100.0, 110.0, 178.0).map { stepAmount(it, up = false) })
     }
 
     @Test

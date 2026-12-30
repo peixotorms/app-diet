@@ -5,21 +5,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +23,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.peixotorms.appdiet.AppViewModel
@@ -58,29 +55,23 @@ fun FoodPage(model: AppViewModel, data: AppData, food: Food, today: LocalDate, p
             IconButton({ pages.openFoodEditor(food.id) }) { AppIcon(R.drawable.ic_edit, "Edit") }
             IconButton({ deleting = true }) { AppIcon(R.drawable.ic_delete, "Delete") }
         }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column {
-                Text(food.name, style = MaterialTheme.typography.headlineLarge)
-                if (food.brand.isNotEmpty()) Text(food.brand, style = MaterialTheme.typography.bodyLarge)
-                Muted(usage?.let { "Eaten on ${plural(it.days, "day")}, last on ${longDate(it.lastDate)}, usually ${amountText(it.typicalAmount, food.unit)}" } ?: "Never eaten")
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = edge, end = edge, bottom = 16.dp)) {
+            Text(food.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+            if (food.brand.isNotEmpty()) Text(food.brand, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HealthSection(food, pages::openLegend)
+            NutritionSection(food)
+            if (food.ingredients.isNotEmpty()) {
+                SectionTitle("Ingredients", Modifier.padding(top = 28.dp, bottom = 6.dp))
+                Text(food.ingredients, style = MaterialTheme.typography.bodyMedium)
             }
-            HealthPanel(food, pages::openLegend)
-            LabelPanel(food)
-            if (food.ingredients.isNotEmpty()) Panel {
-                Text("Ingredients", style = MaterialTheme.typography.titleMedium)
-                Text(food.ingredients, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
-            }
+            Muted(
+                usage?.let { "Eaten on ${plural(it.days, "day")}, last on ${longDate(it.lastDate)}, usually ${amountText(it.typicalAmount, food.unit)}." } ?: "Never eaten.",
+                Modifier.padding(top = 24.dp),
+            )
         }
-        Button(
-            { eating = true },
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).height(52.dp),
-            shape = MaterialTheme.shapes.medium,
-        ) { Text("Add to my day") }
+        PrimaryButton("Add to my day", { eating = true }, Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = edge, vertical = 16.dp))
     }
-    if (eating) EatDialog(food, usage?.typicalAmount ?: food.serving ?: food.packageSize ?: 100.0, today, { eating = false }) { date, amount ->
+    if (eating) EatSheet(food, usage?.typicalAmount ?: food.serving ?: food.packageSize ?: 100.0, today, { eating = false }) { date, amount ->
         model.addEntry(food, date, amount)
         eating = false
         pages.back()
@@ -92,60 +83,41 @@ fun FoodPage(model: AppViewModel, data: AppData, food: Food, today: LocalDate, p
 }
 
 @Composable
-private fun EatDialog(food: Food, usual: Double, today: LocalDate, onDismiss: () -> Unit, onAdd: (LocalDate, Double) -> Unit) {
-    var text by rememberSaveable { mutableStateOf(editable(usual)) }
-    var day by rememberSaveable { mutableStateOf(today.toEpochDay()) }
-    val amount = parseNumber(text)?.takeIf { it > 0 }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("How much?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField("Amount", text, { text = it }, food.unit, Modifier.fillMaxWidth())
-                DateField("Date", LocalDate.ofEpochDay(day), { day = it.toEpochDay() }, Modifier.fillMaxWidth(), max = today)
-                if (amount != null) Muted("${whole(food.per100.kcal * amount / 100)} kcal")
+private fun HealthSection(food: Food, openLegend: () -> Unit) {
+    val tint = food.grade?.let { dietColors.of(it) }
+    Surface(
+        onClick = openLegend, modifier = Modifier.fillMaxWidth().padding(top = 18.dp), shape = MaterialTheme.shapes.large,
+        color = tint?.fill ?: MaterialTheme.colorScheme.surfaceContainer, contentColor = tint?.ink ?: MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(food.grade?.name ?: "?", style = MaterialTheme.typography.displayLarge)
+            Column(Modifier.weight(1f)) {
+                Text(food.grade?.title ?: "Not scored yet", style = MaterialTheme.typography.titleLarge)
+                Text(food.points?.let { "Health score $it of 100" } ?: "A photo of the ingredient list gives it a score.", style = MaterialTheme.typography.bodyMedium)
             }
-        },
-        confirmButton = { TextButton({ onAdd(LocalDate.ofEpochDay(day), amount!!) }, enabled = amount != null) { Text("Add") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun HealthPanel(food: Food, openLegend: () -> Unit) = Panel {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        GradeBadge(food.grade, 56.dp)
-        Column(Modifier.weight(1f)) {
-            Text(food.grade?.title ?: "Not scored yet", style = MaterialTheme.typography.titleMedium)
-            Muted(food.points?.let { "Health score $it of 100" } ?: "A photo of the ingredient list gives it a score.")
+            AppIcon(R.drawable.ic_chevron_right, "What the letters mean")
         }
-        IconButton(openLegend) { AppIcon(R.drawable.ic_info, "What the letters mean") }
     }
-    if (food.reason.isNotEmpty()) Text(food.reason, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
+    if (food.reason.isNotEmpty()) Text(food.reason, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyLarge)
     food.concerns.sortedByDescending { it.level }.forEach { concern ->
-        Hairline(Modifier.padding(top = 10.dp, bottom = 10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(concern.name, style = MaterialTheme.typography.titleMedium)
                 if (concern.why.isNotEmpty()) Muted(concern.why)
             }
-            Text(
-                when (concern.level) {
-                    Concern.Level.HIGH -> "High"
-                    Concern.Level.MEDIUM -> "Medium"
-                    Concern.Level.LOW -> "Low"
-                },
-                style = MaterialTheme.typography.titleSmall,
-                color = if (concern.level == Concern.Level.HIGH) dietColors.bad else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            when (concern.level) {
+                Concern.Level.HIGH -> Tag("High", dietColors.of(Grade.E))
+                Concern.Level.MEDIUM -> Tag("Medium", dietColors.of(Grade.D))
+                Concern.Level.LOW -> Tag("Low", null)
+            }
         }
     }
 }
 
-/** The familiar table from the back of a package. */
 @Composable
-private fun LabelPanel(food: Food) = Panel {
-    Text("Nutrition", style = MaterialTheme.typography.headlineSmall)
+private fun NutritionSection(food: Food) {
+    val n = food.per100
+    SectionTitle("Nutrition", Modifier.padding(top = 32.dp))
     Muted(
         "Per 100 ${food.unit}, " + when (food.source) {
             NutritionSource.LABEL -> "read from the label"
@@ -153,37 +125,18 @@ private fun LabelPanel(food: Food) = Panel {
             NutritionSource.MANUAL -> "typed in by you"
         },
     )
-    Rule(8.dp, Modifier.padding(top = 8.dp, bottom = 6.dp))
-    val n = food.per100
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text("Calories", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-        Text(whole(n.kcal), style = MaterialTheme.typography.displayMedium)
+    Panel(Modifier.padding(top = 12.dp)) {
+        Fact("Calories", "${whole(n.kcal)} kcal")
+        Fact("Protein", "${grams(n.protein)} g")
+        Fact("Carbs", "${grams(n.carbs)} g")
+        Fact("of which sugar", "${grams(n.sugar)} g", quiet = true)
+        Fact("Fat", "${grams(n.fat)} g")
+        Fact("of which saturated", "${grams(n.satFat)} g", quiet = true)
+        Fact("Fiber", "${grams(n.fiber)} g")
+        Fact("Salt", "${grams(n.salt)} g")
+        food.serving?.let { Fact("Serving", amountText(it, food.unit), quiet = true) }
+        food.packageSize?.let { Fact("Package", amountText(it, food.unit), quiet = true) }
     }
-    Rule(4.dp, Modifier.padding(top = 4.dp))
-    LabelRow("Fat", n.fat)
-    LabelRow("Saturated", n.satFat, part = true)
-    LabelRow("Carbs", n.carbs)
-    LabelRow("Sugar", n.sugar, part = true)
-    LabelRow("Fiber", n.fiber)
-    LabelRow("Protein", n.protein)
-    LabelRow("Salt", n.salt, last = true)
-    val sizes = listOfNotNull(
-        food.serving?.let { "Serving ${amountText(it, food.unit)}" },
-        food.packageSize?.let { "Package ${amountText(it, food.unit)}" },
-    )
-    if (sizes.isNotEmpty()) {
-        Rule(4.dp)
-        Muted(sizes.joinToString(", "), Modifier.padding(top = 8.dp))
-    }
-}
-
-@Composable
-private fun LabelRow(name: String, value: Double, part: Boolean = false, last: Boolean = false) {
-    Row(Modifier.padding(start = if (part) 16.dp else 0.dp, top = 7.dp, bottom = 7.dp)) {
-        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = if (part) FontWeight.Normal else FontWeight.Bold)
-        Text("${grams(value)} g", style = MaterialTheme.typography.bodyLarge)
-    }
-    if (!last) Hairline()
 }
 
 /** Corrects a food, or adds one without the AI. */
@@ -209,14 +162,14 @@ fun FoodEditor(model: AppViewModel, data: AppData, food: Food?, pages: Pages) {
     Column(Modifier.fillMaxSize().imePadding()) {
         PageBar(if (food == null) "New food" else "Edit food", pages::back)
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = edge),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val words = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true, keyboardOptions = words)
-            OutlinedTextField(brand, { brand = it }, Modifier.fillMaxWidth(), label = { Text("Brand (optional)") }, singleLine = true, keyboardOptions = words)
-            Chips(listOf(false, true), liquid, { if (it) "Drink, in ml" else "Food, in g" }, { liquid = it })
-            SectionTitle("Per 100 $unit")
+            Field("Name", name, { name = it }, options = words)
+            Field("Brand (optional)", brand, { brand = it }, options = words)
+            Segmented(listOf(false, true), liquid, { if (it) "Drink, in ml" else "Food, in g" }, { liquid = it })
+            SectionTitle("Per 100 $unit", Modifier.padding(top = 12.dp))
             fields.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     pair.forEach { (label, text) ->
@@ -228,18 +181,19 @@ fun FoodEditor(model: AppViewModel, data: AppData, food: Food?, pages: Pages) {
                     }
                 }
             }
-            NumberField("Usual serving (optional)", serving, { serving = it }, unit, Modifier.fillMaxWidth())
-            SectionTitle("Health score")
+            NumberField("Usual serving (optional)", serving, { serving = it }, unit)
+            SectionTitle("Health score", Modifier.padding(top = 12.dp))
             Muted("The AI sets this from the ingredients. Change it if you disagree.")
-            Chips(listOf(null) + Grade.entries, grade, { it?.name ?: "None" }, { grade = it })
+            Segmented(listOf(null) + Grade.entries, grade, { it?.name ?: "None" }, { grade = it }, spoken = { it?.name ?: "No letter" })
             if (food != null && data.usage[food.id] != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(correctDiary, { correctDiary = it })
-                    Text("Also correct the days on which I ate this", style = MaterialTheme.typography.bodyLarge)
+                    Text("Also correct the days on which I ate this", Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                    Switch(correctDiary, { correctDiary = it })
                 }
             }
         }
-        Button(
+        PrimaryButton(
+            "Save",
             {
                 val per100 = values.map { it ?: 0.0 }.let { (kcal, fat, sat, carbs) ->
                     Nutrients(kcal, fat, sat, carbs, values[4] ?: 0.0, values[5] ?: 0.0, values[6] ?: 0.0, values[7] ?: 0.0)
@@ -252,14 +206,13 @@ fun FoodEditor(model: AppViewModel, data: AppData, food: Food?, pages: Pages) {
                     source = if (food != null && sameValues) food.source else NutritionSource.MANUAL,
                     serving = parseNumber(serving)?.takeIf { it > 0 },
                     // The middle of the letter's range, unless the letter is still the same.
-                    points = if (grade == food?.grade) food?.points else grade?.let { it.from + if (it == Grade.F) 10 else 7 },
+                    points = if (grade == food?.grade) food?.points else grade?.let { it.from + if (it == Grade.E) 20 else 7 },
                 )
                 model.saveFood(changed, correctDiary = food != null && correctDiary)
                 pages.back()
             },
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).height(52.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = edge, vertical = 16.dp),
             enabled = valid,
-            shape = MaterialTheme.shapes.medium,
-        ) { Text("Save") }
+        )
     }
 }

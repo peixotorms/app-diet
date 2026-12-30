@@ -9,16 +9,22 @@ your choice reads photos and notes, fills in calories and macros, and scores how
 - **Food**: every food logged so far, with search, favorites and less favorites, nutrition, ingredients and health score.
 - **Health**: how healthy the eating habits are over time, which foods pull the score down, and replacements suggested by the AI.
 - **Profile**: BMI, body fat estimate and energy use, plus the daily targets.
-- **Settings**: any OpenAI-compatible endpoint (chat completions or responses), key, model and reasoning effort. No token limit is ever sent.
+- **AI settings**, behind the gear in Profile: any OpenAI-compatible endpoint (chat completions or responses), key, model and reasoning effort. No token limit is ever sent.
 
 ## How it works
 
 - Photos are shrunk to 2048 px, sent once, and deleted as soon as the answer is logged. If reading fails they stay in the draft for another try.
 - A food the AI finds is matched to the saved ones by the AI's own pick, then barcode, then name and brand. Values read from a label update the saved food; estimates never do.
 - Diary entries keep the values of the day they were eaten. Editing a food by hand can correct past entries too.
-- Health letters run from A (85 to 100) to F (below 20) and ignore calories. The rules the AI follows are in `ai/Prompts.kt`.
+- Health letters run from A (85 to 100) to E (below 40) and ignore calories. The rules the AI follows are in `ai/Prompts.kt`.
 - The habit score starts from the average quality of the food, weighted by quantity, and loses up to 30 points for large amounts of unhealthy food and up to 25 for eating it too often. The formula is in `domain/Health.kt`.
 - The API key is encrypted with the Android Keystore. Cloud backup is off.
+
+## Design
+
+White or near-black, soft grays, and one blue for progress. The only other colors are the pale health letters, which also
+mean better and worse. Colors, type and shapes are in `ui/Theme.kt`, shared parts in `ui/Components.kt`. The typeface is
+[Geist](https://github.com/vercel/geist-font), under the license in `GEIST-LICENSE.txt`.
 
 ## Build
 

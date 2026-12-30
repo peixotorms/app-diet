@@ -4,12 +4,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,17 +53,14 @@ fun FoodScreen(data: AppData, today: LocalDate, pages: Pages) {
             IconButton(pages::openLegend) { AppIcon(R.drawable.ic_info, "What the letters mean") }
             IconButton({ pages.openFoodEditor(0) }) { AppIcon(R.drawable.ic_add, "New food by hand") }
         }
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            OutlinedTextField(
-                search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text("Search ${plural(data.foods.size, "food")}") },
-                leadingIcon = { AppIcon(R.drawable.ic_search, null) },
-                trailingIcon = { if (search.isNotEmpty()) IconButton({ search = "" }) { AppIcon(R.drawable.ic_close, "Clear search") } },
-                shape = MaterialTheme.shapes.medium,
-            )
-            Chips(FoodFilter.entries, filter, FoodFilter::label, { filter = it }, Modifier.padding(top = 4.dp))
-        }
-        Hairline()
+        TextField(
+            search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = edge), singleLine = true,
+            placeholder = { Text("Search ${plural(data.foods.size, "food")}") },
+            leadingIcon = { AppIcon(R.drawable.ic_search, null, Modifier.padding(start = 6.dp).size(22.dp)) },
+            trailingIcon = if (search.isEmpty()) null else ({ IconButton({ search = "" }) { AppIcon(R.drawable.ic_close, "Clear search") } }),
+            shape = CircleShape, colors = plainField(),
+        )
+        Pills(FoodFilter.entries, filter, FoodFilter::label, { filter = it }, Modifier.padding(vertical = 12.dp), inset = edge)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (foods.isEmpty()) item {
                 Muted(
@@ -73,20 +71,18 @@ fun FoodScreen(data: AppData, today: LocalDate, pages: Pages) {
                         filter == FoodFilter.LESS -> "Nothing here. Foods you have not eaten for a while end up here, and so does anything you give a thumbs down."
                         else -> "None of your foods has a health score yet."
                     },
-                    Modifier.padding(16.dp),
+                    Modifier.padding(horizontal = edge, vertical = 8.dp),
                 )
             }
-            else item { Muted("${plural(foods.size, "food")}, calories per 100 g or ml", Modifier.padding(start = 16.dp, top = 12.dp)) }
+            else item { Muted("Calories per 100 g or ml", Modifier.padding(start = edge, bottom = 2.dp)) }
             items(foods, key = { it.id }) { food ->
-                val usage = data.usage[food.id]
-                val eaten = usage?.let { "eaten on ${plural(it.days, "day")}" } ?: "never eaten"
+                val eaten = data.usage[food.id]?.let { "eaten on ${plural(it.days, "day")}" } ?: "never eaten"
                 ListRow(
                     food.name,
                     listOf(food.brand, eaten).filter(String::isNotEmpty).joinToString(", "),
                     "${whole(food.per100.kcal)} kcal",
                     onClick = { pages.openFood(food.id) },
                 ) { GradeBadge(food.grade) }
-                Hairline(Modifier.padding(horizontal = 16.dp))
             }
         }
     }

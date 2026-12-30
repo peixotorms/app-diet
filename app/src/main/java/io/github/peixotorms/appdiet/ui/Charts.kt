@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -60,8 +62,6 @@ import kotlin.math.pow
 
 enum class ChartKind { LINE, BARS }
 
-data class Goal(val label: String, val value: Double)
-
 /**
  * A chart over time. Touching or dragging picks a point, and [readout] says what it is above the chart, where the
  * finger does not cover it.
@@ -72,7 +72,7 @@ fun TimeChart(
     kind: ChartKind,
     start: LocalDate,
     end: LocalDate,
-    goal: Goal?,
+    goal: Double?,
     color: Color,
     readout: @Composable (selected: Point?) -> Unit,
     description: String,
@@ -89,7 +89,7 @@ fun TimeChart(
     val ink = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val grid = dietColors.grid
-    val gradeColors = Grade.entries.map { dietColors.of(it) }
+    val letters = Grade.entries.map { dietColors.of(it).ink }
     val scale = remember(points, goal, fixed, kind) { fixed?.let { Scale(it.start, it.endInclusive, 20.0) } ?: scaleFor(points, goal, kind) }
     val days = max(1L, ChronoUnit.DAYS.between(start, end) + if (kind == ChartKind.BARS) 1 else 0).toFloat()
 
@@ -107,7 +107,7 @@ fun TimeChart(
     Column(modifier) {
         readout(selected?.let(points::getOrNull))
         Canvas(
-            Modifier.fillMaxWidth().padding(top = 8.dp).height(200.dp)
+            Modifier.fillMaxWidth().padding(top = 16.dp).height(208.dp)
                 .semantics { contentDescription = description }
                 .pointerInput(points) { detectTapGestures { selected = nearest(it.x) } }
                 // Only sideways drags belong to the chart; up and down still scroll the page.
@@ -123,15 +123,12 @@ fun TimeChart(
 
             if (grades) {
                 Grade.entries.forEachIndexed { i, grade ->
-                    val upper = if (i == 0) 100 else Grade.entries[i - 1].from
-                    val y1 = y(upper.toDouble())
+                    val y1 = y(if (i == 0) 100.0 else Grade.entries[i - 1].from.toDouble())
                     val y2 = y(grade.from.toDouble())
-                    drawRoundRect(gradeColors[i], Offset(left - 8.dp.toPx(), y1 + 1.dp.toPx()), Size(4.dp.toPx(), y2 - y1 - 2.dp.toPx()), CornerRadius(2.dp.toPx()))
-                    if (i > 0) drawLine(grid, Offset(left, y1), Offset(right, y1), 1.dp.toPx())
-                    val text = measurer.measure(grade.name, label.copy(color = ink))
-                    drawText(text, topLeft = Offset(left - 14.dp.toPx() - text.size.width, (y1 + y2 - text.size.height) / 2))
+                    drawLine(grid, Offset(left, y2), Offset(right, y2), 1.dp.toPx())
+                    val text = measurer.measure(grade.name, label.copy(color = letters[i]))
+                    drawText(text, topLeft = Offset((left - text.size.width) / 2, (y1 + y2 - text.size.height) / 2))
                 }
-                drawLine(grid, Offset(left, bottom), Offset(right, bottom), 1.dp.toPx())
             } else {
                 var tick = scale.min
                 while (tick <= scale.max + scale.step / 1000) {
@@ -149,13 +146,13 @@ fun TimeChart(
             when (kind) {
                 ChartKind.BARS -> points.forEachIndexed { i, p ->
                     val slot = (ChronoUnit.DAYS.between(p.from, p.to) + 1) / days * plotWidth
-                    val width = min(24.dp.toPx(), max(1f, slot - 2.dp.toPx()))
+                    val width = (slot * 0.62f).coerceIn(1f, 16.dp.toPx())
                     val topY = min(y(p.value), bottom - 1)
                     val radius = CornerRadius(min(4.dp.toPx(), width / 2))
                     val bar = Path().apply {
                         addRoundRect(RoundRect(Rect(x(position(p)) - width / 2, topY, x(position(p)) + width / 2, bottom), radius, radius))
                     }
-                    drawPath(bar, color.copy(alpha = if (selected == null || selected == i) 1f else 0.35f))
+                    drawPath(bar, color.copy(alpha = if (selected == null || selected == i) 1f else 0.3f))
                 }
 
                 // Drawn last, over the goal line.
@@ -163,18 +160,10 @@ fun TimeChart(
             }
 
             if (goal != null) {
-                val goalY = y(goal.value)
                 drawLine(
-                    muted, Offset(left, goalY), Offset(right, goalY), 1.5.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+                    ink, Offset(left, y(goal)), Offset(right, y(goal)), 1.5.dp.toPx(), StrokeCap.Round,
+                    PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 5.dp.toPx())),
                 )
-                val text = measurer.measure(goal.label, label.copy(color = ink))
-                val pad = 4.dp.toPx()
-                // Above the line, unless there is no room there.
-                val textTop = if (goalY - text.size.height - pad < 0) goalY + pad / 2 else goalY - text.size.height - pad / 2
-                val textLeft = right - text.size.width - pad
-                drawRoundRect(surface.copy(alpha = 0.88f), Offset(textLeft - pad, textTop), Size(text.size.width + pad * 2, text.size.height.toFloat()), CornerRadius(pad))
-                drawText(text, topLeft = Offset(textLeft, textTop))
             }
 
             if (kind == ChartKind.LINE && points.isNotEmpty()) {
@@ -182,6 +171,13 @@ fun TimeChart(
                 points.forEachIndexed { i, p ->
                     if (i == 0) line.moveTo(x(position(p)), y(p.value)) else line.lineTo(x(position(p)), y(p.value))
                 }
+                val area = Path().apply {
+                    addPath(line)
+                    lineTo(x(position(points.last())), bottom)
+                    lineTo(x(position(points.first())), bottom)
+                    close()
+                }
+                drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.14f), color.copy(alpha = 0f)), top, bottom))
                 drawPath(line, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 val marked = points.getOrNull(selected ?: points.lastIndex) ?: points.last()
                 val center = Offset(x(position(marked)), y(marked.value))
@@ -193,14 +189,14 @@ fun TimeChart(
     }
 }
 
-private const val LEFT_AXIS = 40
+private const val LEFT_AXIS = 38
 private const val RIGHT_PAD = 8
 
 class Scale(val min: Double, val max: Double, val step: Double)
 
 /** Round limits around the values. Bars always start at zero; lines zoom in on their range. */
-fun scaleFor(points: List<Point>, goal: Goal?, kind: ChartKind): Scale {
-    val values = points.map { it.value } + listOfNotNull(goal?.value)
+fun scaleFor(points: List<Point>, goal: Double?, kind: ChartKind): Scale {
+    val values = points.map { it.value } + listOfNotNull(goal)
     if (values.isEmpty()) return Scale(0.0, 1.0, 0.5)
     var low = if (kind == ChartKind.BARS) 0.0 else values.min()
     var high = values.max()
@@ -224,27 +220,21 @@ private fun timeLabels(measurer: TextMeasurer, style: TextStyle, start: LocalDat
     listOf(0f, 0.5f, 1f).map { t -> t to measurer.measure(start.plusDays((days * t).toLong()).format(format), style) }
 }
 
-/** What share of the food had each letter, as one bar with a legend. */
+/** What share of the food had each letter, as one bar with the letters under it. */
 @Composable
 fun GradeShares(shares: Map<Grade, Double>, modifier: Modifier = Modifier) {
     val present = shares.filterValues { it >= 0.005 }
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             present.forEach { (grade, share) ->
-                val color = dietColors.of(grade)
-                Box(
-                    Modifier.weight(share.toFloat().coerceAtLeast(0.02f)).height(28.dp).clip(RoundedCornerShape(4.dp)).background(color),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (share >= 0.08) Text(grade.name, style = MaterialTheme.typography.titleMedium, color = color.readable)
-                }
+                Box(Modifier.weight(share.toFloat().coerceAtLeast(0.03f)).height(12.dp).clip(RoundedCornerShape(4.dp)).background(dietColors.of(grade).mark))
             }
         }
-        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             present.forEach { (grade, share) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(dietColors.of(grade)))
-                    Text("${grade.name} ${if (share < 0.01) "under 1" else whole(share * 100)}%", style = MaterialTheme.typography.bodyMedium)
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(dietColors.of(grade).mark))
+                    Text("${grade.name}  ${if (share < 0.01) "under 1" else whole(share * 100)}%", style = MaterialTheme.typography.titleSmall)
                 }
             }
         }

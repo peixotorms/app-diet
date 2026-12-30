@@ -1,7 +1,7 @@
 package io.github.peixotorms.appdiet.ui
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -22,30 +23,37 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,15 +63,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,226 +94,294 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-val screenPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)
+/** Space between the content and the edges of the screen. */
+val edge = 20.dp
+
+// Text and structure
 
 @Composable
 fun AppIcon(@DrawableRes id: Int, description: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) =
     Icon(painterResource(id), description, modifier, tint)
 
-/** Two sides of one screen. */
-@Composable
-fun TwoTabs(first: String, second: String, onSecond: Boolean, onChange: (Boolean) -> Unit) =
-    PrimaryTabRow(if (onSecond) 1 else 0, containerColor = MaterialTheme.colorScheme.background) {
-        Tab(!onSecond, { onChange(false) }, text = { Text(first, style = MaterialTheme.typography.titleMedium) })
-        Tab(onSecond, { onChange(true) }, text = { Text(second, style = MaterialTheme.typography.titleMedium) })
-    }
-
 /** The heading at the top of a tab. */
 @Composable
-fun ScreenTitle(text: String, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding().height(56.dp).padding(start = 16.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-        actions()
-    }
+fun ScreenTitle(text: String, actions: @Composable RowScope.() -> Unit = {}) = Row(
+    Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(start = edge, end = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+    actions()
 }
 
 /** The bar of a page opened on top of a tab. */
 @Composable
-fun PageBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onBack) { AppIcon(R.drawable.ic_arrow_back, "Back") }
-        Text(title, Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        actions()
-    }
+fun PageBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) = Row(
+    Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    IconButton(onBack) { AppIcon(R.drawable.ic_arrow_back, "Back") }
+    Text(title, Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+    actions()
 }
 
+/** A soft gray area that keeps related things together. */
 @Composable
-fun Panel(modifier: Modifier = Modifier, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(Modifier.padding(padding), content = content)
-    }
-}
+fun Panel(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surfaceContainer, content: @Composable ColumnScope.() -> Unit) =
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color) { Column(Modifier.padding(20.dp), content = content) }
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-
-/** The black line of a nutrition label. */
-@Composable
-fun Rule(thickness: Dp = 1.dp, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) =
-    Spacer(modifier.fillMaxWidth().height(thickness).background(color))
+    Text(text, modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
 
 @Composable
-fun Hairline(modifier: Modifier = Modifier) = Rule(1.dp, modifier, MaterialTheme.colorScheme.outlineVariant)
+fun Hairline(modifier: Modifier = Modifier) =
+    Spacer(modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
 
 @Composable
 fun Muted(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+/** One line of facts: what it is, and its value. */
 @Composable
-fun GradeBadge(grade: Grade?, size: Dp = 32.dp) {
-    val color = grade?.let { dietColors.of(it) } ?: MaterialTheme.colorScheme.surfaceVariant
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape(size / 6)).background(color)
-            .semantics(mergeDescendants = true) { contentDescription = grade?.let { "Health score ${it.name}" } ?: "Not scored" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            grade?.name ?: "?",
-            style = MaterialTheme.typography.displaySmall.copy(fontSize = (size.value * 0.68f).sp, lineHeight = (size.value * 0.8f).sp),
-            color = if (grade == null) MaterialTheme.colorScheme.onSurfaceVariant else color.readable,
-        )
-    }
+fun Fact(label: String, value: String, modifier: Modifier = Modifier, quiet: Boolean = false) = Row(modifier.padding(vertical = 9.dp)) {
+    Text(
+        label, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge,
+        color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+    )
+    Text(value, style = if (quiet) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium)
 }
 
-/** A bar that fills up to a goal. Going over fills it completely and is up to the caller to say in words. */
+/** One line of a list: something in front, a title with details, and a value. */
 @Composable
-fun Meter(fraction: Double, color: Color, modifier: Modifier = Modifier, height: Dp = 8.dp) {
-    val track = dietColors.track
-    Canvas(modifier.fillMaxWidth().height(height)) {
-        val radius = CornerRadius(size.height / 2)
-        drawRoundRect(track, cornerRadius = radius)
-        val width = size.width * fraction.coerceIn(0.0, 1.0).toFloat()
-        if (width > 0) drawRoundRect(color, size = Size(width.coerceAtLeast(size.height), size.height), cornerRadius = radius)
-    }
-}
-
-/** A scale of colored bands with a marker at [value], and the limits written under it. */
-@Composable
-fun BandScale(bands: List<Band>, value: Double, modifier: Modifier = Modifier) {
-    val colors = bands.map { dietColors.of(it.tone) }
-    val ink = MaterialTheme.colorScheme.onSurface
-    val surface = MaterialTheme.colorScheme.surface
-    val from = bands.first().from
-    val span = bands.last().to - from
-    Column(modifier.semantics(mergeDescendants = true) { contentDescription = "${bands.bandOf(value).label}, ${oneDecimal(value)}" }) {
-        Canvas(Modifier.fillMaxWidth().height(24.dp)) {
-            val gap = 2.dp.toPx()
-            val top = 7.dp.toPx()
-            val barHeight = 10.dp.toPx()
-            bands.forEachIndexed { i, band ->
-                val x1 = ((band.from - from) / span).toFloat() * size.width
-                val x2 = ((band.to - from) / span).toFloat() * size.width
-                drawRoundRect(
-                    colors[i], Offset(x1, top), Size(x2 - x1 - if (i < bands.lastIndex) gap else 0f, barHeight), CornerRadius(3.dp.toPx()),
-                )
-            }
-            val markerWidth = 6.dp.toPx()
-            val x = (((value - from) / span).coerceIn(0.0, 1.0).toFloat() * size.width).coerceIn(markerWidth, size.width - markerWidth)
-            val ring = 2.dp.toPx()
-            drawRoundRect(
-                surface, Offset(x - markerWidth / 2 - ring, 0f), Size(markerWidth + ring * 2, size.height), CornerRadius(5.dp.toPx()),
-            )
-            drawRoundRect(ink, Offset(x - markerWidth / 2, ring), Size(markerWidth, size.height - ring * 2), CornerRadius(3.dp.toPx()))
-        }
-        Row(Modifier.fillMaxWidth()) {
-            bands.forEachIndexed { i, band ->
-                Text(
-                    if (i == 0) "" else grams(band.from),
-                    Modifier.weight(((band.to - band.from) / span).toFloat()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
-    }
-}
-
-/** Choices in one line that scrolls sideways, or on several lines with [wrap]. */
-@Composable
-fun <T> Chips(
-    options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, wrap: Boolean = false,
+fun ListRow(
+    title: String, details: String, value: String, onClick: (() -> Unit)?, modifier: Modifier = Modifier, leading: @Composable () -> Unit = {},
+) = Row(
+    modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = edge, vertical = 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
+    verticalAlignment = Alignment.CenterVertically,
 ) {
-    val chips = @Composable {
-        options.forEach { option ->
-            FilterChip(
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                label = { Text(label(option)) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                ),
+    leading()
+    Column(Modifier.weight(1f)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        if (details.isNotEmpty()) Muted(details)
+    }
+    Text(value, style = MaterialTheme.typography.titleMedium)
+}
+
+@Composable
+fun ErrorNote(text: String, modifier: Modifier = Modifier) = Surface(
+    modifier.fillMaxWidth(),
+    color = MaterialTheme.colorScheme.errorContainer,
+    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    shape = MaterialTheme.shapes.medium,
+) { Text(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium) }
+
+/** Shown where there is nothing yet, with the way to change that. */
+@Composable
+fun EmptyNote(title: String, text: String, action: String? = null, onAction: () -> Unit = {}) = Panel {
+    Text(title, style = MaterialTheme.typography.titleLarge)
+    Muted(text, Modifier.padding(top = 4.dp))
+    if (action != null) PrimaryButton(action, onAction, Modifier.padding(top = 16.dp))
+}
+
+// Buttons and choices
+
+@Composable
+fun PrimaryButton(
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, @DrawableRes icon: Int? = null, busy: Boolean = false,
+) = Button(onClick, modifier.height(52.dp), enabled, shape = CircleShape, contentPadding = PaddingValues(horizontal = 24.dp)) {
+    if (busy) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+    if (icon != null) AppIcon(icon, null, Modifier.padding(end = 8.dp).size(20.dp))
+    Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+}
+
+@Composable
+fun SoftButton(
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, @DrawableRes icon: Int? = null, busy: Boolean = false,
+) = Button(
+    onClick, modifier.height(52.dp), enabled, shape = CircleShape, contentPadding = PaddingValues(horizontal = 18.dp),
+    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface),
+) {
+    if (busy) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+    if (icon != null) AppIcon(icon, null, Modifier.padding(end = 8.dp).size(20.dp))
+    Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+}
+
+@Composable
+fun RoundButton(@DrawableRes icon: Int, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) = Surface(
+    onClick, modifier.size(48.dp), enabled, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest,
+) {
+    Box(contentAlignment = Alignment.Center) {
+        AppIcon(icon, description, Modifier.size(22.dp), LocalContentColor.current.copy(alpha = if (enabled) 1f else 0.3f))
+    }
+}
+
+/** Two or more views of the same thing, one of them on. */
+@Composable
+fun <T> Segmented(
+    options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, spoken: (T) -> String = label,
+) = Row(
+    modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(3.dp).selectableGroup(),
+) {
+    options.forEach { option ->
+        val on = option == selected
+        Box(
+            Modifier.weight(1f).height(42.dp)
+                .then(if (on) Modifier.shadow(1.dp, CircleShape).background(dietColors.raised) else Modifier.clip(CircleShape))
+                .selectable(on, role = Role.Tab) { onSelect(option) }
+                .semantics { contentDescription = spoken(option) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                label(option), style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/** Choices in one line that scrolls sideways, or on several lines with [wrap]. [inset] is where the line starts. */
+@Composable
+fun <T> Pills(
+    options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, wrap: Boolean = false, inset: Dp = 0.dp,
+) {
+    val pills = @Composable {
+        options.forEach { option ->
+            val on = option == selected
+            Box(
+                Modifier.height(42.dp).clip(CircleShape)
+                    .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .selectable(on, role = Role.RadioButton) { onSelect(option) }.padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label(option), style = MaterialTheme.typography.labelLarge,
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
     val gap = Arrangement.spacedBy(8.dp)
-    if (wrap) FlowRow(modifier, horizontalArrangement = gap) { chips() }
-    else Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = gap) { chips() }
+    if (wrap) FlowRow(modifier, horizontalArrangement = gap, verticalArrangement = gap) { pills() }
+    else Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = inset), horizontalArrangement = gap) { pills() }
 }
 
+/** Today, yesterday, or any other day. */
 @Composable
-fun SideButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) = OutlinedButton(
-    onClick, modifier.height(52.dp), enabled,
+fun DayPills(date: LocalDate, today: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
+    var choosing by remember { mutableStateOf(false) }
+    val yesterday = today.minusDays(1)
+    // The last pill opens the calendar, and shows the date once one is chosen.
+    val other = if (date == today || date == yesterday) null else date
+    Pills(listOf(today, yesterday, other), date.takeIf { it != other } ?: other, { day ->
+        when (day) {
+            today -> "Today"
+            yesterday -> "Yesterday"
+            null -> "Another day"
+            else -> longDate(day)
+        }
+    }, { day -> if (day == null || day == other) choosing = true else onChange(day) }, modifier)
+    if (choosing) DateDialog(date, today, { choosing = false }) { onChange(it); choosing = false }
+}
+
+/** A large number between a minus and a plus. It can also be typed. */
+@Composable
+fun NumberStepper(text: String, unit: String, label: String, onChange: (String) -> Unit, next: (Double, up: Boolean) -> Double, modifier: Modifier = Modifier) {
+    val value = parseNumber(text)
+    var field by remember { mutableStateOf(TextFieldValue(text)) }
+    if (field.text != text) field = TextFieldValue(text, TextRange(text.length))
+    var focused by remember { mutableStateOf(false) }
+    // Typing replaces the number that was there.
+    LaunchedEffect(focused) { if (focused) field = field.copy(selection = TextRange(0, field.text.length)) }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        RoundButton(R.drawable.ic_remove, "Less", { onChange(editable(next(value ?: 0.0, false))) }, enabled = value != null)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
+            BasicTextField(
+                field,
+                {
+                    val clean = numeric(it.text)
+                    field = if (clean == it.text) it else TextFieldValue(clean, TextRange(clean.length))
+                    if (clean != text) onChange(clean)
+                },
+                Modifier.alignByBaseline().widthIn(min = 32.dp).width(IntrinsicSize.Min)
+                    .onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
+                textStyle = MaterialTheme.typography.displayMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                cursorBrush = SolidColor(dietColors.accent),
+            )
+            Text(" $unit", Modifier.alignByBaseline(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        RoundButton(R.drawable.ic_add, "More", { onChange(editable(next(value ?: 0.0, true))) })
+    }
+}
+
+// Fields
+
+private fun numeric(text: String, decimals: Boolean = true) = text.filter { it.isDigit() || decimals && it in ".," }.take(8)
+
+@Composable
+fun Field(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    error: String? = null,
+    unit: String? = null,
+    options: KeyboardOptions = KeyboardOptions.Default,
+    transformation: VisualTransformation = VisualTransformation.None,
+    touch: MutableInteractionSource? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) = TextField(
+    value = value,
+    onValueChange = onChange,
+    modifier = modifier.fillMaxWidth(),
+    readOnly = touch != null,
+    label = { Text(label) },
+    suffix = unit?.let { { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+    trailingIcon = trailing,
+    supportingText = (error ?: hint)?.let { { Text(it) } },
+    isError = error != null,
+    visualTransformation = transformation,
+    keyboardOptions = options,
+    singleLine = true,
+    interactionSource = touch,
     shape = MaterialTheme.shapes.medium,
-    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    contentPadding = PaddingValues(horizontal = 12.dp),
-    content = content,
+    colors = plainField(),
+)
+
+/** A gray field without the line under it. */
+@Composable
+fun plainField(fill: Color = MaterialTheme.colorScheme.surfaceContainerHighest) = TextFieldDefaults.colors(
+    focusedContainerColor = fill, unfocusedContainerColor = fill, errorContainerColor = MaterialTheme.colorScheme.errorContainer,
+    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, errorIndicatorColor = Color.Transparent,
+    cursorColor = dietColors.accent, focusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
 @Composable
 fun NumberField(
-    label: String,
-    value: String,
-    onChange: (String) -> Unit,
-    unit: String,
-    modifier: Modifier = Modifier,
-    decimals: Boolean = true,
-    error: String? = null,
-) = OutlinedTextField(
-    value = value,
-    onValueChange = { text -> onChange(text.filter { it.isDigit() || decimals && it in ".," }.take(8)) },
-    modifier = modifier,
-    label = { Text(label) },
-    suffix = { Text(unit) },
-    singleLine = true,
-    isError = error != null,
-    supportingText = error?.let { { Text(it) } },
-    keyboardOptions = KeyboardOptions(keyboardType = if (decimals) KeyboardType.Decimal else KeyboardType.Number),
+    label: String, value: String, onChange: (String) -> Unit, unit: String, modifier: Modifier = Modifier, decimals: Boolean = true, error: String? = null,
+) = Field(
+    label, value, { onChange(numeric(it, decimals)) }, modifier, error = error, unit = unit,
+    options = KeyboardOptions(keyboardType = if (decimals) KeyboardType.Decimal else KeyboardType.Number),
 )
 
 /** A field that opens a calendar. */
 @Composable
 fun DateField(
-    label: String,
-    date: LocalDate?,
-    onChange: (LocalDate) -> Unit,
-    modifier: Modifier = Modifier,
-    max: LocalDate = LocalDate.now(),
-    error: String? = null,
+    label: String, date: LocalDate?, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier, max: LocalDate = LocalDate.now(), error: String? = null,
     /** Opens with a field to type in, for dates that are decades away. */
     typed: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     val touch = remember { MutableInteractionSource() }
     LaunchedEffect(touch) { touch.interactions.collect { if (it is PressInteraction.Release) open = true } }
-    OutlinedTextField(
-        value = date?.let(::longDate).orEmpty(),
-        onValueChange = {},
-        readOnly = true,
-        modifier = modifier,
-        label = { Text(label) },
-        isError = error != null,
-        supportingText = error?.let { { Text(it) } },
-        trailingIcon = { IconButton({ open = true }) { AppIcon(R.drawable.ic_calendar_today, "Choose a date") } },
-        interactionSource = touch,
-        singleLine = true,
-    )
+    Field(label, date?.let(::longDate).orEmpty(), {}, modifier, error = error, touch = touch)
     if (open) DateDialog(date ?: max, max, onDismiss = { open = false }, typed = typed) { onChange(it); open = false }
 }
+
+// Dialogs and sheets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -325,7 +412,7 @@ private const val DAY_MILLIS = 86_400_000L
 @Composable
 fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text(title) },
+    title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
     text = { Text(text) },
     confirmButton = {
         TextButton({ onConfirm(); onDismiss() }) { Text(action, color = MaterialTheme.colorScheme.error) }
@@ -333,44 +420,108 @@ fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> 
     dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ErrorNote(text: String, modifier: Modifier = Modifier) = Surface(
-    modifier.fillMaxWidth(),
-    color = MaterialTheme.colorScheme.errorContainer,
-    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-    shape = MaterialTheme.shapes.medium,
-) { Text(text, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium) }
-
-/** Shown where there is nothing yet, with the way to change that. */
-@Composable
-fun EmptyNote(title: String, text: String, action: String? = null, onAction: () -> Unit = {}) = Panel {
-    Text(title, style = MaterialTheme.typography.titleMedium)
-    Muted(text, Modifier.padding(top = 2.dp))
-    if (action != null) {
-        SideButton(onAction, Modifier.padding(top = 12.dp)) { Text(action) }
+fun Sheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(start = edge, end = edge, bottom = 24.dp)) {
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+        content()
     }
 }
 
-/** One line of a list: something in front, a title with details, and a value. */
+// Letters, rings and scales
+
 @Composable
-fun ListRow(
-    title: String,
-    details: String,
-    value: String,
-    onClick: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    leading: @Composable () -> Unit = {},
-) {
-    Row(
-        modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+fun GradeBadge(grade: Grade?, size: Dp = 44.dp) {
+    val tint = grade?.let { dietColors.of(it) }
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(tint?.fill ?: MaterialTheme.colorScheme.surfaceContainerHighest)
+            .semantics(mergeDescendants = true) { contentDescription = grade?.let { "Health score ${it.name}" } ?: "Not scored" },
+        contentAlignment = Alignment.Center,
     ) {
-        leading()
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            if (details.isNotEmpty()) Muted(details)
+        Text(
+            grade?.name ?: "?",
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = (size.value * 0.45f).sp, lineHeight = (size.value * 0.6f).sp),
+            color = tint?.ink ?: MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** A few words on a pale color, such as a change for the better. */
+@Composable
+fun Tag(text: String, tint: Tint?, modifier: Modifier = Modifier) = Text(
+    text,
+    modifier.clip(CircleShape).background(tint?.fill ?: MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 10.dp, vertical = 4.dp),
+    style = MaterialTheme.typography.titleSmall,
+    color = tint?.ink ?: MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = 1,
+)
+
+/** A circle that closes when a goal is reached. */
+@Composable
+fun Ring(fraction: Double, color: Color, modifier: Modifier = Modifier, thickness: Dp = 14.dp, content: @Composable () -> Unit) {
+    val track = dietColors.track
+    val shown by animateFloatAsState(fraction.coerceIn(0.0, 1.0).toFloat(), label = "ring")
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            val width = thickness.toPx()
+            val area = Size(size.width - width, size.height - width)
+            val corner = Offset(width / 2, width / 2)
+            drawArc(track, 0f, 360f, false, corner, area, style = Stroke(width))
+            if (shown > 0f) drawArc(color, -90f, 360 * shown, false, corner, area, style = Stroke(width, cap = StrokeCap.Round))
         }
-        Text(value, style = MaterialTheme.typography.titleMedium)
+        content()
+    }
+}
+
+/** A bar that fills up to a goal. Going over fills it completely and is up to the caller to say in words. */
+@Composable
+fun Meter(fraction: Double, color: Color, modifier: Modifier = Modifier, height: Dp = 6.dp) {
+    val track = dietColors.track
+    val shown by animateFloatAsState(fraction.coerceIn(0.0, 1.0).toFloat(), label = "meter")
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        val radius = CornerRadius(size.height / 2)
+        drawRoundRect(track, cornerRadius = radius)
+        if (shown > 0) drawRoundRect(color, size = Size((size.width * shown).coerceAtLeast(size.height), size.height), cornerRadius = radius)
+    }
+}
+
+/** A scale of colored bands with a knob at [value], and the limits written under it. */
+@Composable
+fun BandScale(bands: List<Band>, value: Double, modifier: Modifier = Modifier) {
+    val colors = bands.map { dietColors.of(it.tone).mark }
+    val ink = MaterialTheme.colorScheme.onSurface
+    val from = bands.first().from
+    val span = bands.last().to - from
+    Column(modifier.semantics(mergeDescendants = true) { contentDescription = "${bands.bandOf(value).label}, ${oneDecimal(value)}" }) {
+        Canvas(Modifier.fillMaxWidth().height(20.dp)) {
+            val gap = 3.dp.toPx()
+            val bar = 6.dp.toPx()
+            bands.forEachIndexed { i, band ->
+                val x1 = ((band.from - from) / span).toFloat() * size.width
+                val x2 = ((band.to - from) / span).toFloat() * size.width - if (i < bands.lastIndex) gap else 0f
+                drawRoundRect(colors[i], Offset(x1, (size.height - bar) / 2), Size(x2 - x1, bar), CornerRadius(bar / 2))
+            }
+            val radius = size.height / 2
+            val x = (((value - from) / span).coerceIn(0.0, 1.0).toFloat() * size.width).coerceIn(radius, size.width - radius)
+            drawCircle(ink, radius, Offset(x, radius))
+            drawCircle(Color.White, radius - 4.dp.toPx(), Offset(x, radius))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            bands.forEachIndexed { i, band ->
+                Text(
+                    if (i == 0) "" else grams(band.from),
+                    Modifier.weight(((band.to - band.from) / span).toFloat()),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
     }
 }

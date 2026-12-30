@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="page">#F4F5F6</color>
-    <color name="launcher_background">#15181C</color>
+    <color name="page">#FFFFFF</color>
+    <color name="launcher_background">#0D0D0D</color>
     <style name="Theme.Diet" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/page</item>
     </style>

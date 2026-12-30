@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 private val dayMonth = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
 private val shortDay = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private val fullDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
-private val weekday = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)
+private val weekday = DateTimeFormatter.ofPattern("EEEEE", Locale.ENGLISH)
 
 /** 1420 as "1,420". */
 fun whole(value: Double): String = String.format(Locale.US, "%,d", value.roundToInt())
@@ -34,12 +34,13 @@ fun shortDate(date: LocalDate): String = date.format(shortDay)
 
 fun longDate(date: LocalDate): String = date.format(fullDate)
 
-fun dayName(date: LocalDate, today: LocalDate): String = when (date) {
+fun dayTitle(date: LocalDate, today: LocalDate): String = when (date) {
     today -> "Today"
     today.minusDays(1) -> "Yesterday"
-    today.plusDays(1) -> "Tomorrow"
-    else -> date.format(weekday)
+    else -> date.format(if (date.year == today.year) shortDay else fullDate)
 }
+
+fun weekdayLetter(date: LocalDate): String = date.format(weekday)
 
 fun dayAndMonth(date: LocalDate, today: LocalDate): String = date.format(if (date.year == today.year) dayMonth else fullDate)
 

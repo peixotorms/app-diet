@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
 /** A band of a colored scale. [tone] says how good it is, never which color it gets. */
 data class Band(val label: String, val from: Double, val to: Double, val tone: Tone)
 
-enum class Tone { GOOD, CAUTION, WARNING, BAD, SEVERE }
+enum class Tone { GOOD, CAUTION, WARNING, BAD }
 
 fun age(birthDate: LocalDate, today: LocalDate): Int = Period.between(birthDate, today).years
 
@@ -20,7 +20,7 @@ val bmiBands = listOf(
     Band("Overweight", 25.0, 30.0, Tone.CAUTION),
     Band("Obese I", 30.0, 35.0, Tone.WARNING),
     Band("Obese II", 35.0, 40.0, Tone.BAD),
-    Band("Obese III", 40.0, 45.0, Tone.SEVERE),
+    Band("Obese III", 40.0, 45.0, Tone.BAD),
 )
 
 fun healthyWeightRange(heightCm: Double): ClosedFloatingPointRange<Double> {
