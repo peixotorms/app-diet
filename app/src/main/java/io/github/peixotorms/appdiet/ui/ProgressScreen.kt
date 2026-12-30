@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -51,12 +51,15 @@ import io.github.peixotorms.appdiet.domain.Nutrients
 import io.github.peixotorms.appdiet.domain.Point
 import io.github.peixotorms.appdiet.domain.Range
 import io.github.peixotorms.appdiet.domain.Targets
-import io.github.peixotorms.appdiet.domain.bodyOn
+import io.github.peixotorms.appdiet.domain.Weight
+import io.github.peixotorms.appdiet.domain.WeightProgress
 import io.github.peixotorms.appdiet.domain.compare
 import io.github.peixotorms.appdiet.domain.grade
 import io.github.peixotorms.appdiet.domain.nutrientSeries
+import io.github.peixotorms.appdiet.domain.weightProgress
 import io.github.peixotorms.appdiet.domain.weightSeries
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 @Composable
@@ -104,7 +107,7 @@ fun ProgressScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: 
                 }
             }
             item { WeekStrip(data, date, today, ::show) }
-            item { DaySummary(data.totals(date), data.targets, data.bodyOn(date)?.restingKcal) }
+            item { DaySummary(data.totals(date), data.targets, data.weightProgress(date)) }
             item {
                 Row(Modifier.fillMaxWidth().padding(start = edge, end = edge, top = 28.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle(if (date == today) "Eaten today" else "Eaten on ${shortDate(date)}", Modifier.weight(1f))
@@ -131,7 +134,6 @@ private fun WeekStrip(data: AppData, date: LocalDate, today: LocalDate, onPick: 
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         (6L downTo 0L).map(last::minusDays).forEach { day ->
             val kcal = data.totals(day).kcal
-            val tint = dietColors.of(limitPassed(kcal, data.targets.kcal, data.bodyOn(day)?.restingKcal))
             Column(
                 Modifier.weight(1f).clip(MaterialTheme.shapes.medium).clickable { onPick(day) }.padding(vertical = 6.dp)
                     .semantics(mergeDescendants = true) { contentDescription = "${dayAndMonth(day, today)}, ${whole(kcal)} kcal" },
@@ -142,7 +144,7 @@ private fun WeekStrip(data: AppData, date: LocalDate, today: LocalDate, onPick: 
                 if (day == date) Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
                     Text("${day.dayOfMonth}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimary)
                 }
-                else Ring(kcal / data.targets.kcal, tint.color, Modifier.size(38.dp), 2.5.dp) {
+                else Ring(kcal / data.targets.kcal, ringColor(kcal, data.targets.kcal), Modifier.size(38.dp), 2.5.dp) {
                     Text("${day.dayOfMonth}", style = MaterialTheme.typography.titleSmall)
                 }
             }
@@ -150,50 +152,29 @@ private fun WeekStrip(data: AppData, date: LocalDate, today: LocalDate, onPick: 
     }
 }
 
-/** Which of the two daily limits were passed: the goal, and what the body burns at rest. */
-private enum class Limit(val label: String) {
-    NONE("Within limits"), RESTING("Over break-even"), GOAL("Over goal"), BOTH("Over both")
-}
-
-private fun limitPassed(kcal: Double, goal: Int, resting: Int?): Limit {
-    val overGoal = kcal > goal
-    val overResting = resting != null && kcal > resting
-    return when {
-        overGoal && overResting -> Limit.BOTH
-        overGoal -> Limit.GOAL
-        overResting -> Limit.RESTING
-        else -> Limit.NONE
-    }
-}
-
-/** Blue within both limits, then yellow, orange and red. */
-private fun DietColors.of(limit: Limit) = when (limit) {
-    Limit.NONE -> neutral
-    Limit.RESTING -> caution
-    Limit.GOAL -> warning
-    Limit.BOTH -> bad
-}
-
-/** [resting] is what the body burns without moving. Eating less than that always loses weight. */
+/** Rings only know the goal: green up to it, red above it. */
 @Composable
-private fun DaySummary(eaten: Nutrients, targets: Targets, resting: Int?) = Column(Modifier.padding(horizontal = edge)) {
+private fun ringColor(kcal: Double, goal: Int) = (if (kcal > goal) dietColors.bad else dietColors.good).color
+
+@Composable
+private fun DaySummary(eaten: Nutrients, targets: Targets, weight: WeightProgress?) = Column(Modifier.padding(horizontal = edge)) {
     val left = targets.kcal - eaten.kcal
     val over = left < 0
     Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Ring(eaten.kcal / targets.kcal, dietColors.of(limitPassed(eaten.kcal, targets.kcal, resting)).color, Modifier.size(184.dp)) {
+        Ring(eaten.kcal / targets.kcal, ringColor(eaten.kcal, targets.kcal), Modifier.size(184.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(whole(abs(left)), style = MaterialTheme.typography.displayMedium)
                 Muted(if (over) "kcal over" else "kcal left")
             }
         }
-        Column(Modifier.padding(start = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Beside the ring a small screen has little room for words.
+        val gap = if (LocalConfiguration.current.screenWidthDp < 360) 14.dp else 28.dp
+        Column(Modifier.padding(start = gap), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Figure("Eaten", "${whole(eaten.kcal)} kcal")
             Figure("Goal", "${whole(targets.kcal.toDouble())} kcal")
-            if (resting != null) Column {
-                Figure("Max for break-even", "${whole(resting.toDouble())} kcal")
-                val room = resting - eaten.kcal
-                if (room >= 0) Muted("${whole(room)} kcal left")
-                else Text("${whole(-room)} kcal over", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            if (weight != null) Column {
+                Figure("Progress", "${oneDecimal(weight.now.kg)} kg")
+                weight.then?.let { WeightChange(weight, it) }
             }
         }
     }
@@ -207,6 +188,20 @@ private fun DaySummary(eaten: Nutrients, targets: Targets, resting: Int?) = Colu
             Amount("Sugar", eaten.sugar, targets.sugar, Modifier.weight(1f), limit = true)
             Amount("Salt", eaten.salt, targets.salt, Modifier.weight(1f), limit = true)
         }
+    }
+}
+
+@Composable
+private fun WeightChange(weight: WeightProgress, then: Weight) {
+    val change = weight.now.kg - then.kg
+    val far = ChronoUnit.DAYS.between(then.date, weight.now.date) > 300
+    val since = if (far) longDate(then.date) else shortDate(then.date)
+    when (weight.better) {
+        null -> Muted("Same as $since")
+        else -> Text(
+            "${signed(change, "${oneDecimal(abs(change))} kg")} since $since", style = MaterialTheme.typography.bodyMedium,
+            color = if (weight.better) dietColors.goodText else dietColors.badText,
+        )
     }
 }
 
@@ -287,19 +282,9 @@ private fun TrendView(data: AppData, today: LocalDate, modifier: Modifier) = Col
         if (isWeight) data.weightSeries(range, today) else data.nutrientSeries(metric, range, today)
     }
     val first = if (isWeight) data.weights.firstOrNull()?.date else data.entries.firstOrNull()?.date
-    // Bars are drawn per whole week or month, so the first one can start before the range does.
+    // Food is averaged per whole week or month, so the first one can start before the range does.
     val start = minOf(range.start(today, first), points.firstOrNull()?.from ?: today)
-    val limits = remember(points, data, metric) {
-        if (metric == Metric.CALORIES) points.map { limitPassed(it.value, data.targets.kcal, data.bodyOn(it.to)?.restingKcal) } else emptyList()
-    }
     val goal = metric.goal(data.targets)
-    val colors = dietColors
-    val barColors = when (metric) {
-        Metric.CALORIES -> limits.map { colors.of(it).color }
-        // The same red as on the day itself.
-        Metric.SUGAR, Metric.SALT -> points.map { (if (goal != null && it.value > goal) colors.bad else colors.neutral).color }
-        else -> emptyList()
-    }
 
     Pills(Metric.entries, metric, Metric::label, { metric = it }, inset = edge)
     Column(Modifier.padding(start = edge, end = edge, top = 22.dp)) {
@@ -308,24 +293,13 @@ private fun TrendView(data: AppData, today: LocalDate, modifier: Modifier) = Col
         } else {
             TimeChart(
                 points = points,
-                kind = if (isWeight) ChartKind.LINE else ChartKind.BARS,
+                kind = if (isWeight) ChartKind.LINE else ChartKind.CURVE,
                 start = start,
                 end = today,
                 goal = goal,
                 readout = { TrendReadout(metric, points, it, data) },
                 description = "${metric.label}, ${range.label}. Latest ${metricText(metric, points.last().value)} ${metric.unit}.",
-                barColors = barColors,
             )
-            if (limits.isNotEmpty()) FlowRow(
-                Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                limits.distinct().sorted().forEach { limit ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.size(10.dp).background(colors.of(limit).color, CircleShape))
-                        Text(limit.label, style = MaterialTheme.typography.titleSmall)
-                    }
-                }
-            }
         }
         RangePicker(range, { range = it }, Modifier.padding(top = 14.dp))
         Comparisons(remember(data, metric, today) { data.compare(metric, today) }, metric)
@@ -394,7 +368,7 @@ private fun Comparisons(rows: List<Comparison>, metric: Metric) {
                 val arrow = if (row.better == null) "" else if (change > 0) "↑ " else "↓ "
                 Text(
                     "$arrow${oneDecimal(abs(percent))}%", Modifier.semantics { contentDescription = "${signed(percent, oneDecimal(abs(percent)))} percent, $meaning" },
-                    style = MaterialTheme.typography.titleLarge, color = color,
+                    style = MaterialTheme.typography.bodyMedium, color = color,
                 )
             }
         }

@@ -28,6 +28,7 @@ import io.github.peixotorms.appdiet.domain.stepAmount
 import io.github.peixotorms.appdiet.domain.suggest
 import io.github.peixotorms.appdiet.domain.suggestedKcal
 import io.github.peixotorms.appdiet.domain.weightOn
+import io.github.peixotorms.appdiet.domain.weightProgress
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -162,6 +163,27 @@ class DomainTest {
         assertTrue(rows.all { it.better == true })
         val gaining = data(weights = weights, targets = Targets(goalKg = 110.0)).compare(Metric.WEIGHT, today)
         assertTrue(gaining.all { it.better == false })
+    }
+
+    @Test
+    fun `progress compares the last weigh-in with the one closest to 30 days ago`() {
+        fun weighed(vararg days: Pair<Long, Double>, goal: Double? = null) =
+            data(weights = days.map { (ago, kg) -> Weight(today.minusDays(ago), kg) }, targets = Targets(goalKg = goal))
+        val d = weighed(90L to 90.0, 38L to 86.0, 24L to 85.0, 2L to 82.0)
+        val p = d.weightProgress(today)!!
+        assertEquals(82.0, p.now.kg, 0.0)
+        assertEquals(85.0, p.then!!.kg, 0.0)
+        assertEquals(true, p.better)
+        // On an earlier day, only what was known then.
+        assertEquals(90.0, d.weightProgress(today.minusDays(38))!!.then!!.kg, 0.0)
+        assertNull(d.weightProgress(today.minusDays(91)))
+        // The last weigh-in is never compared with itself, even when it is the closest one.
+        val old = weighed(75L to 80.0, 30L to 81.0).weightProgress(today)!!
+        assertEquals(80.0, old.then!!.kg, 0.0)
+        assertEquals(false, old.better)
+        assertEquals(true, weighed(75L to 80.0, 30L to 81.0, goal = 90.0).weightProgress(today)!!.better)
+        assertNull(weighed(3L to 80.0).weightProgress(today)!!.then)
+        assertNull(weighed(30L to 80.0, 0L to 80.0).weightProgress(today)!!.better)
     }
 
     @Test

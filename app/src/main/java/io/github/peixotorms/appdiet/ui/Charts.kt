@@ -25,10 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -36,6 +33,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,10 +55,10 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.pow
 
-enum class ChartKind { LINE, BARS }
+/** A line zooms in on its values and has a scale. A curve starts at zero, is smooth, and has a pin instead of a scale. */
+enum class ChartKind { LINE, CURVE }
 
 /**
  * A chart over time. Touching or dragging picks a point, and [readout] says what it is above the chart, where the
@@ -80,8 +78,6 @@ fun TimeChart(
     fixed: ClosedFloatingPointRange<Double>? = null,
     /** Draws the health letters along the left edge instead of numbers. */
     grades: Boolean = false,
-    /** One color per bar. Bars without one are blue. */
-    barColors: List<Color> = emptyList(),
 ) {
     var selected by remember(points) { mutableStateOf<Int?>(null) }
     val measurer = rememberTextMeasurer()
@@ -90,19 +86,22 @@ fun TimeChart(
     val ink = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val grid = dietColors.grid
-    val color = if (kind == ChartKind.LINE) dietColors.line else dietColors.neutral.color
+    val color = dietColors.line
+    val curved = kind == ChartKind.CURVE
+    val leftPad = (if (curved) CURVE_PAD else LEFT_AXIS).dp
+    val rightPad = (if (curved) CURVE_PAD else RIGHT_PAD).dp
     val letters = Grade.entries.map { dietColors.of(it) }
     val scale = remember(points, goal, fixed, kind) { fixed?.let { Scale(it.start, it.endInclusive, 20.0) } ?: scaleFor(points, goal, kind) }
-    val days = max(1L, ChronoUnit.DAYS.between(start, end) + if (kind == ChartKind.BARS) 1 else 0).toFloat()
+    val days = max(1L, ChronoUnit.DAYS.between(start, end) + if (curved) 1 else 0).toFloat()
 
-    /** 0 to 1 along the time axis: the middle of a bar, or the day of a line's point. */
+    /** 0 to 1 along the time axis: the middle of the days a curve's point covers, or the day of a line's point. */
     fun position(p: Point): Float =
-        if (kind == ChartKind.BARS) (ChronoUnit.DAYS.between(start, p.from) + (ChronoUnit.DAYS.between(p.from, p.to) + 1) / 2f) / days
+        if (curved) (ChronoUnit.DAYS.between(start, p.from) + (ChronoUnit.DAYS.between(p.from, p.to) + 1) / 2f) / days
         else ChronoUnit.DAYS.between(start, p.to) / days
 
     fun PointerInputScope.nearest(x: Float): Int? {
-        val left = LEFT_AXIS.dp.toPx()
-        val t = (x - left) / (size.width - left - RIGHT_PAD.dp.toPx())
+        val left = leftPad.toPx()
+        val t = (x - left) / (size.width - left - rightPad.toPx())
         return points.indices.minByOrNull { abs(position(points[it]) - t) }
     }
 
@@ -115,9 +114,10 @@ fun TimeChart(
                 // Only sideways drags belong to the chart; up and down still scroll the page.
                 .pointerInput(points) { detectHorizontalDragGestures { change, _ -> selected = nearest(change.position.x) } },
         ) {
-            val left = LEFT_AXIS.dp.toPx()
-            val right = size.width - RIGHT_PAD.dp.toPx()
-            val top = 8.dp.toPx()
+            val left = leftPad.toPx()
+            val right = size.width - rightPad.toPx()
+            // A curve needs room for the pin above its highest point.
+            val top = (if (curved) 38 else 8).dp.toPx()
             val bottom = size.height - 22.dp.toPx()
             val plotWidth = right - left
             fun x(t: Float) = left + t * plotWidth
@@ -134,6 +134,12 @@ fun TimeChart(
                     val text = measurer.measure(grade.name, label.copy(color = letters[i].ink))
                     drawText(text, topLeft = center - Offset(text.size.width / 2f, text.size.height / 2f))
                 }
+            } else if (curved) {
+                drawLine(grid, Offset(0f, bottom), Offset(size.width, bottom), 1.dp.toPx())
+                for (i in 0..CURVE_TICKS) {
+                    val at = x(i / CURVE_TICKS.toFloat())
+                    drawLine(grid, Offset(at, bottom - 14.dp.toPx()), Offset(at, bottom), 1.dp.toPx())
+                }
             } else {
                 var tick = scale.min
                 while (tick <= scale.max + scale.step / 1000) {
@@ -148,22 +154,6 @@ fun TimeChart(
                 drawText(text, topLeft = Offset(wanted.coerceIn(left, max(left, size.width - text.size.width)), bottom + 5.dp.toPx()))
             }
 
-            when (kind) {
-                ChartKind.BARS -> points.forEachIndexed { i, p ->
-                    val slot = (ChronoUnit.DAYS.between(p.from, p.to) + 1) / days * plotWidth
-                    val width = (slot * 0.62f).coerceIn(1f, 16.dp.toPx())
-                    val topY = min(y(p.value), bottom - 1)
-                    val radius = CornerRadius(min(4.dp.toPx(), width / 2))
-                    val bar = Path().apply {
-                        addRoundRect(RoundRect(Rect(x(position(p)) - width / 2, topY, x(position(p)) + width / 2, bottom), radius, radius))
-                    }
-                    drawPath(bar, barColors.getOrElse(i) { color }.copy(alpha = if (selected == null || selected == i) 1f else 0.3f))
-                }
-
-                // Drawn last, over the goal line.
-                ChartKind.LINE -> Unit
-            }
-
             if (goal != null) {
                 drawLine(
                     ink, Offset(left, y(goal)), Offset(right, y(goal)), 1.5.dp.toPx(), StrokeCap.Round,
@@ -171,43 +161,89 @@ fun TimeChart(
                 )
             }
 
-            if (kind == ChartKind.LINE && points.isNotEmpty()) {
-                val line = Path()
-                points.forEachIndexed { i, p ->
-                    if (i == 0) line.moveTo(x(position(p)), y(p.value)) else line.lineTo(x(position(p)), y(p.value))
-                }
+            if (points.isNotEmpty()) {
+                val at = points.map { Offset(x(position(it)), y(it.value)) }
+                val line = if (curved) smooth(at) else Path().apply { at.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
                 val area = Path().apply {
                     addPath(line)
-                    lineTo(x(position(points.last())), bottom)
-                    lineTo(x(position(points.first())), bottom)
+                    lineTo(at.last().x, bottom)
+                    lineTo(at.first().x, bottom)
                     close()
                 }
-                drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.14f), color.copy(alpha = 0f)), top, bottom))
+                drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = if (curved) 0.28f else 0.14f), color.copy(alpha = 0f)), top, bottom))
                 drawPath(line, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                val marked = points.getOrNull(selected ?: points.lastIndex) ?: points.last()
-                val center = Offset(x(position(marked)), y(marked.value))
-                if (selected != null) drawLine(muted, Offset(center.x, top), Offset(center.x, bottom), 1.dp.toPx())
-                drawCircle(surface, 7.dp.toPx(), center)
-                drawCircle(color, 5.dp.toPx(), center)
+                val center = at.getOrNull(selected ?: at.lastIndex) ?: at.last()
+                if (curved) {
+                    drawPin(center - Offset(0f, 5.dp.toPx()), color, surface)
+                } else {
+                    if (selected != null) drawLine(muted, Offset(center.x, top), Offset(center.x, bottom), 1.dp.toPx())
+                    drawCircle(surface, 7.dp.toPx(), center)
+                    drawCircle(color, 5.dp.toPx(), center)
+                }
             }
+        }
+    }
+}
+
+/** A map pin whose point is at [tip]. */
+private fun DrawScope.drawPin(tip: Offset, color: Color, dot: Color) {
+    val radius = 12.dp.toPx()
+    val center = tip - Offset(0f, radius + 6.dp.toPx())
+    val tail = Path().apply {
+        moveTo(center.x - radius * 0.6f, center.y + radius * 0.8f)
+        lineTo(tip.x, tip.y)
+        lineTo(center.x + radius * 0.6f, center.y + radius * 0.8f)
+        close()
+    }
+    drawPath(tail, color)
+    drawCircle(color, radius, center)
+    drawCircle(dot, 4.5.dp.toPx(), center)
+}
+
+private fun smooth(points: List<Offset>) = Path().apply {
+    val slopes = slopes(points)
+    points.forEachIndexed { i, p ->
+        if (i == 0) {
+            moveTo(p.x, p.y)
+        } else {
+            val before = points[i - 1]
+            val third = (p.x - before.x) / 3
+            cubicTo(before.x + third, before.y + slopes[i - 1] * third, p.x - third, p.y - slopes[i] * third, p.x, p.y)
+        }
+    }
+}
+
+/** The slope at each point of a smooth curve that never goes above or below the values it connects. */
+fun slopes(points: List<Offset>): List<Float> {
+    val steps = points.zipWithNext { a, b -> (b.y - a.y) / (b.x - a.x) }
+    return points.indices.map { i ->
+        val before = steps.getOrNull(i - 1)
+        val after = steps.getOrNull(i)
+        when {
+            before == null || after == null -> 0f
+            before * after <= 0 -> 0f
+            else -> 2 * before * after / (before + after)
         }
     }
 }
 
 private const val LEFT_AXIS = 38
 private const val RIGHT_PAD = 8
+private const val CURVE_PAD = 14
+private const val CURVE_TICKS = 8
 
 class Scale(val min: Double, val max: Double, val step: Double)
 
-/** Round limits around the values. Bars always start at zero; lines zoom in on their range. */
+/** Round limits around the values of a line. A curve has no numbers beside it, so it goes from zero to its highest value. */
 fun scaleFor(points: List<Point>, goal: Double?, kind: ChartKind): Scale {
     val values = points.map { it.value } + listOfNotNull(goal)
     if (values.isEmpty()) return Scale(0.0, 1.0, 0.5)
-    var low = if (kind == ChartKind.BARS) 0.0 else values.min()
+    var low = values.min()
     var high = values.max()
-    if (high - low < 1e-6 || kind == ChartKind.LINE && high - low < 2) {
+    if (kind == ChartKind.CURVE) return Scale(0.0, max(high, 0.01), high)
+    if (high - low < 2) {
         high += 1
-        if (kind == ChartKind.LINE) low -= 1
+        low -= 1
     }
     val rough = (high - low) / 4
     val magnitude = 10.0.pow(floor(log10(rough)))

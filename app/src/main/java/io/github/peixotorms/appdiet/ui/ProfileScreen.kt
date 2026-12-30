@@ -18,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.peixotorms.appdiet.R
@@ -27,7 +26,6 @@ import io.github.peixotorms.appdiet.domain.Band
 import io.github.peixotorms.appdiet.domain.BodyMetrics
 import io.github.peixotorms.appdiet.domain.Profile
 import io.github.peixotorms.appdiet.domain.Targets
-import io.github.peixotorms.appdiet.domain.bandOf
 import io.github.peixotorms.appdiet.domain.bmiBands
 import io.github.peixotorms.appdiet.domain.bodyFatBands
 import io.github.peixotorms.appdiet.domain.bodyOn
@@ -86,12 +84,8 @@ private fun BodySummary(profile: Profile, m: BodyMetrics) = Column {
 
 @Composable
 private fun Measure(name: String, value: Double, unit: String, bands: List<Band>, modifier: Modifier = Modifier) = Column(modifier) {
-    val band = bands.bandOf(value)
     Muted(name)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("${oneDecimal(value)}$unit", Modifier.weight(1f), style = MaterialTheme.typography.displaySmall)
-        Text(band.label, style = MaterialTheme.typography.titleLarge, color = dietColors.textOf(band.tone))
-    }
+    Text("${oneDecimal(value)}$unit", style = MaterialTheme.typography.displaySmall)
     BandScale(bands, value, Modifier.padding(top = 10.dp))
 }
 

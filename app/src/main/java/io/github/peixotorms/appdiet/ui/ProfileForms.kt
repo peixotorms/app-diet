@@ -163,28 +163,21 @@ fun TargetPage(model: AppViewModel, data: AppData, today: LocalDate, pages: Page
             }
         }
         val base = kcal ?: t.kcal
-        SectionTitle("Where the calories come from", Modifier.padding(top = 16.dp))
-        ShareStepper("Protein", protein, base / 4.0) { protein = it }
-        ShareStepper("Carbs", carbs, base / 4.0) { carbs = it }
-        ShareStepper("Fat", fat, base / 9.0) { fat = it }
-        Hairline()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Total", style = MaterialTheme.typography.titleMedium)
-                Muted(
-                    when {
-                        total == 100 -> "${whole(base.toDouble())} kcal a day"
-                        total < 100 -> "Give out ${100 - total}% more"
-                        else -> "Take away ${total - 100}%"
-                    },
-                )
-            }
-            // In line with the shares above, which have a button after them.
+        Row(Modifier.padding(top = 16.dp)) {
+            SectionTitle("Macros", Modifier.weight(1f).alignByBaseline())
             Text(
-                "$total%", Modifier.padding(end = 48.dp).width(64.dp), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
+                when {
+                    total == 100 -> "100%"
+                    total < 100 -> "$total%, add ${100 - total}%"
+                    else -> "$total%, remove ${total - 100}%"
+                },
+                Modifier.alignByBaseline(), style = MaterialTheme.typography.titleMedium,
                 color = if (total == 100) dietColors.goodText else dietColors.badText,
             )
         }
+        ShareStepper("Protein", protein, base / 4.0) { protein = it }
+        ShareStepper("Carbs", carbs, base / 4.0) { carbs = it }
+        ShareStepper("Fat", fat, base / 9.0) { fat = it }
         SectionTitle("Daily limits", Modifier.padding(top = 16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NumberField("Sugar limit", sugarText, { sugarText = it }, "g", Modifier.weight(1f))

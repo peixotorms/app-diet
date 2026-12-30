@@ -35,7 +35,7 @@ data class Tint(val color: Color, val ink: Color)
  */
 @Immutable
 data class DietColors(
-    /** Blue lines are thin, so on white they need a deeper blue than bars and rings do. */
+    /** Charts have a lighter blue than the rest of the app. */
     val line: Color,
     /** The empty part of rings and bars. */
     val track: Color,
@@ -45,18 +45,15 @@ data class DietColors(
     /** The same meanings for words. On white, letters need deeper shades than bars and rings to be readable. */
     val goodText: Color,
     val neutralText: Color,
-    val warningText: Color,
     val badText: Color,
 ) {
-    val good = Tint(Color(0xFF9AE600), Ink)
-    val neutral = Tint(Color(0xFF53EAFD), Ink)
+    val good = Tint(Color(0xFF9ACD28), Ink)
+    val neutral = Tint(Color(0xFF0380FF), Ink)
     val caution = Tint(Color(0xFFFFDF20), Ink)
-    val warning = Tint(Color(0xFFFF8904), Ink)
-    val bad = Tint(Color(0xFFFB2C36), White)
+    val warning = Tint(Color(0xFFFEAC02), Ink)
+    val bad = Tint(Color(0xFFFF5850), White)
 
-    private val grades = listOf(
-        Tint(Color(0xFF0E8A4A), White), Tint(Color(0xFF73C82C), Ink), Tint(Color(0xFFFBC707), Ink), Tint(Color(0xFFF47216), Ink), Tint(Color(0xFFEF3120), White),
-    )
+    private val grades = listOf(0xFF0E8A4A, 0xFF73C82C, 0xFFFBC707, 0xFFF47216, 0xFFEF3120).map { Tint(Color(it), White) }
 
     fun of(grade: Grade) = grades[grade.ordinal]
 
@@ -66,13 +63,6 @@ data class DietColors(
         Tone.WARNING -> warning
         Tone.BAD -> bad
     }
-
-    fun textOf(tone: Tone) = when (tone) {
-        Tone.LOW -> neutralText
-        Tone.GOOD -> goodText
-        Tone.WARNING -> warningText
-        Tone.BAD -> badText
-    }
 }
 
 private val Ink = Color(0xFF0D0D0D)
@@ -81,11 +71,11 @@ private val Fill = Color(0xFFF4F4F4)
 
 private val lightDiet = DietColors(
     line = Color(0xFF00B8DB), track = Color(0xFFEBEBEB), grid = Color(0xFFEFEFEF), raised = White,
-    goodText = Color(0xFF008200), neutralText = Color(0xFF007A99), warningText = Color(0xFFC94100), badText = Color(0xFFE7000B),
+    goodText = Color(0xFF448003), neutralText = Color(0xFF046FDF), badText = Color(0xFFD72F2E),
 )
 private val darkDiet = DietColors(
     line = Color(0xFF53EAFD), track = Color(0xFF2C2C2F), grid = Color(0xFF222225), raised = Color(0xFF3A3A3E),
-    goodText = Color(0xFF9AE600), neutralText = Color(0xFF53EAFD), warningText = Color(0xFFFF8904), badText = Color(0xFFFF6467),
+    goodText = Color(0xFF9AE600), neutralText = Color(0xFF0380FF), badText = Color(0xFFFF5850),
 )
 
 private val LocalDietColors = staticCompositionLocalOf { lightDiet }
@@ -102,27 +92,26 @@ private val lightScheme = lightColorScheme(
     surfaceContainerLowest = White, surfaceContainerLow = White, surfaceContainer = Color(0xFFF7F7F7),
     surfaceContainerHigh = White, surfaceContainerHighest = Fill,
     outline = Color(0xFF8E8E93), outlineVariant = Color(0xFFEAEAEA),
-    error = Color(0xFFE7000B), onError = White, errorContainer = Color(0xFFFFE2E2), onErrorContainer = Color(0xFF9F0712),
+    error = Color(0xFFD72F2E), onError = White, errorContainer = Color(0xFFFFE2E2), onErrorContainer = Color(0xFF9F0712),
     inverseSurface = Ink, inverseOnSurface = White,
 )
 
-private val PaleInk = Color(0xFFF2F2F2)
 private val Night = Color(0xFF0B0B0C)
 private val NightSheet = Color(0xFF18181A)
 private val NightFill = Color(0xFF232326)
 
 private val darkScheme = darkColorScheme(
-    primary = PaleInk, onPrimary = Ink, primaryContainer = NightFill, onPrimaryContainer = PaleInk,
-    secondary = PaleInk, onSecondary = Ink, secondaryContainer = NightFill, onSecondaryContainer = PaleInk,
-    tertiary = PaleInk, onTertiary = Ink, tertiaryContainer = NightFill, onTertiaryContainer = PaleInk,
-    background = Night, onBackground = PaleInk,
-    surface = Night, onSurface = PaleInk, surfaceVariant = NightFill, onSurfaceVariant = Color(0xFFA1A1A6),
+    primary = White, onPrimary = Ink, primaryContainer = NightFill, onPrimaryContainer = White,
+    secondary = White, onSecondary = Ink, secondaryContainer = NightFill, onSecondaryContainer = White,
+    tertiary = White, onTertiary = Ink, tertiaryContainer = NightFill, onTertiaryContainer = White,
+    background = Night, onBackground = White,
+    surface = Night, onSurface = White, surfaceVariant = NightFill, onSurfaceVariant = Color(0xFFC6C6CB),
     surfaceTint = Night, surfaceBright = NightFill, surfaceDim = Night,
     surfaceContainerLowest = Night, surfaceContainerLow = NightSheet, surfaceContainer = NightSheet,
     surfaceContainerHigh = NightSheet, surfaceContainerHighest = NightFill,
     outline = Color(0xFF7C7C82), outlineVariant = Color(0xFF29292C),
-    error = Color(0xFFFF6467), onError = Ink, errorContainer = Color(0xFF4F0B11), onErrorContainer = Color(0xFFFFD9D9),
-    inverseSurface = PaleInk, inverseOnSurface = Ink,
+    error = Color(0xFFFF5850), onError = Ink, errorContainer = Color(0xFF4F0B11), onErrorContainer = Color(0xFFFFD9D9),
+    inverseSurface = White, inverseOnSurface = Ink,
 )
 
 @OptIn(ExperimentalTextApi::class)

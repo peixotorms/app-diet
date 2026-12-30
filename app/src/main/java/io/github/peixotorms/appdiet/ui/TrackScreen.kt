@@ -186,7 +186,7 @@ private fun ColumnScope.Reading(model: AppViewModel, state: Analysis.Running) {
         if (note.isNotBlank()) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
             Text(note, Modifier.padding(horizontal = 18.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
         }
-        CircularProgressIndicator(Modifier.padding(top = 16.dp).size(32.dp), color = dietColors.line, trackColor = dietColors.track, strokeWidth = 3.dp)
+        CircularProgressIndicator(Modifier.padding(top = 16.dp).size(32.dp), color = dietColors.neutral.color, trackColor = dietColors.track, strokeWidth = 3.dp)
         Text(if (photos.isNotEmpty()) "Reading ${plural(photos.size, "photo")}" else "Reading your note", style = MaterialTheme.typography.titleLarge)
         Muted("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}. You can leave this screen.")
     }

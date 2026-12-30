@@ -126,6 +126,16 @@ private fun AppData.comparison(metric: Metric, label: String, then: Double?, now
     return Comparison(label, then, now, better)
 }
 
+/** The last weigh-in up to a day, and the other one closest to 30 days before that day. [better] is null when there is no real change. */
+data class WeightProgress(val now: Weight, val then: Weight?, val better: Boolean?)
+
+fun AppData.weightProgress(date: LocalDate): WeightProgress? {
+    val known = weights.filter { it.date <= date }
+    val now = known.lastOrNull() ?: return null
+    val then = known.dropLast(1).minByOrNull { abs(ChronoUnit.DAYS.between(date.minusDays(30), it.date)) }
+    return WeightProgress(now, then, comparison(Metric.WEIGHT, "", then?.kg, now.kg).better)
+}
+
 /** Losing weight is progress unless the goal is above the starting weight. */
 val AppData.wantsToGain: Boolean
     get() = targets.goalKg?.let { goal -> weights.firstOrNull()?.let { goal > it.kg } } ?: false
