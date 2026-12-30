@@ -1,0 +1,10 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+*.apk
+*.aab
+.DS_Store
+# This machine only: SDK path, signing key and its password. Never commit these.
+local.properties
+signing/
