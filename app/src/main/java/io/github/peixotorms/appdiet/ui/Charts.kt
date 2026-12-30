@@ -164,21 +164,8 @@ fun TimeChart(
                     drawPath(bar, color.copy(alpha = if (selected == null || selected == i) 1f else 0.35f))
                 }
 
-                ChartKind.LINE -> {
-                    val line = Path()
-                    points.forEachIndexed { i, p ->
-                        if (i == 0) line.moveTo(x(position(p)), y(p.value)) else line.lineTo(x(position(p)), y(p.value))
-                    }
-                    if (points.size > 1) {
-                        val area = Path().apply {
-                            addPath(line)
-                            lineTo(x(position(points.last())), bottom)
-                            lineTo(x(position(points.first())), bottom)
-                            close()
-                        }
-                        drawPath(area, color.copy(alpha = 0.08f))
-                    }
-                }
+                // Drawn last, over the goal line.
+                ChartKind.LINE -> Unit
             }
 
             if (goal != null) {

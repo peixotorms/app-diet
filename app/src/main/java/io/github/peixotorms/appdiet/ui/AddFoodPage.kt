@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -86,7 +85,7 @@ private fun ColumnScope.Draft(model: AppViewModel, analysis: Analysis, today: Lo
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (running) {
-            Reading(analysis as Analysis.Running, photos.size, note, model::cancelAnalysis)
+            Reading(analysis, photos.size, note, model::cancelAnalysis)
             return@Column
         }
         DayChoice(date, today) { model.setDraftDate(it.takeIf { day -> day != today }) }
@@ -142,17 +141,16 @@ private fun PhotoPicker(model: AppViewModel, photos: List<File>) {
     var noCamera by remember { mutableStateOf(false) }
     val room = photos.size < MAX_PHOTOS
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val shape = MaterialTheme.shapes.medium
-        OutlinedButton(
+        SideButton(
             { noCamera = runCatching { camera.launch(model.captureUri()) }.isFailure },
-            Modifier.weight(1f).height(64.dp), enabled = room, shape = shape,
+            Modifier.weight(1f), enabled = room,
         ) {
             AppIcon(R.drawable.ic_photo_camera, null)
             Text("Take photo", Modifier.padding(start = 8.dp))
         }
-        OutlinedButton(
+        SideButton(
             { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            Modifier.weight(1f).height(64.dp), enabled = room, shape = shape,
+            Modifier.weight(1f), enabled = room,
         ) {
             AppIcon(R.drawable.ic_add_photo_alternate, null)
             Text("Gallery", Modifier.padding(start = 8.dp))
@@ -241,9 +239,8 @@ private fun ColumnScope.Added(model: AppViewModel, data: AppData, result: LogRes
         if (entries.isNotEmpty()) Muted("Tap a food to correct the amount or remove it.")
     }
     Row(Modifier.navigationBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val shape = MaterialTheme.shapes.medium
-        OutlinedButton(model::resetAnalysis, Modifier.weight(1f).height(52.dp), shape = shape) { Text("Add more") }
-        Button(::close, Modifier.weight(1f).height(52.dp), shape = shape) { Text("Done") }
+        SideButton(model::resetAnalysis, Modifier.weight(1f)) { Text("Add more") }
+        Button(::close, Modifier.weight(1f).height(52.dp), shape = MaterialTheme.shapes.medium) { Text("Done") }
     }
     data.entries.find { it.id == editing }?.let { EntryDialog(model, it, today) { editing = null } }
 }

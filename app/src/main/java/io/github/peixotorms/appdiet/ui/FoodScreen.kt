@@ -76,6 +76,7 @@ fun FoodScreen(data: AppData, today: LocalDate, pages: Pages) {
                     Modifier.padding(16.dp),
                 )
             }
+            else item { Muted("${plural(foods.size, "food")}, calories per 100 g or ml", Modifier.padding(start = 16.dp, top = 12.dp)) }
             items(foods, key = { it.id }) { food ->
                 val usage = data.usage[food.id]
                 val eaten = usage?.let { "eaten on ${plural(it.days, "day")}" } ?: "never eaten"

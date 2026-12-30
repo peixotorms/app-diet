@@ -114,7 +114,7 @@ fun habitScore(days: Collection<HabitDay>): HabitScore? {
     // With only a few days logged, one bad day must not read as "every day".
     val weeks = max(logged.size, 7) / 7.0
     val excessPerWeek = logged.sumOf { max(0.0, it.load - FREE_DAILY_LOAD) } / weeks
-    val quantityPenalty = 30 * (1 - exp(-excessPerWeek / 8))
+    val quantityPenalty = 30 * (1 - exp(-excessPerWeek / 12))
     val harmfulDaysPerWeek = logged.sumOf { it.worst } / weeks
     val habitPenalty = 25 * ((harmfulDaysPerWeek - FREE_DAYS_PER_WEEK) / (7 - FREE_DAYS_PER_WEEK)).coerceIn(0.0, 1.0)
 

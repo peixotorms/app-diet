@@ -9,11 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +60,7 @@ fun ProgressScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: 
     fun show(day: LocalDate) {
         picked = if (day >= today) null else day.toEpochDay()
     }
+    var showTrend by rememberSaveable { mutableStateOf(false) }
     var choosingDate by rememberSaveable { mutableStateOf(false) }
     var weighing by rememberSaveable { mutableStateOf(false) }
     var suggesting by rememberSaveable { mutableStateOf(false) }
@@ -68,7 +70,9 @@ fun ProgressScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: 
 
     Column {
         ScreenTitle("Progress")
-        LazyColumn(Modifier.weight(1f), contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TwoTabs("Day", "Trend", showTrend) { showTrend = it }
+        if (showTrend) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) { TrendPanel(data, today) }
+        else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (data.profile == null) item {
                 EmptyNote("Start with your profile", "Your height, age and starting weight are needed for BMI and for the weight chart.", "Fill in profile") { goTo(Tab.PROFILE) }
             }
@@ -82,7 +86,6 @@ fun ProgressScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: 
                 )
             }
             item { Diary(data.entriesByDay[date].orEmpty(), if (date == today) "today" else "on this day") { editing = it.id } }
-            item { TrendPanel(data, today) }
         }
         AnalysisStrip(analysis, onOpen = pages::openAddFood, onClose = model::resetAnalysis)
         Hairline()
@@ -90,18 +93,17 @@ fun ProgressScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: 
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val side = PaddingValues(horizontal = 12.dp)
-            OutlinedButton({ weighing = true }, Modifier.height(52.dp), shape = MaterialTheme.shapes.medium, contentPadding = side) {
+            SideButton({ weighing = true }) {
                 AppIcon(R.drawable.ic_monitor_weight, null)
                 Text("Weight", Modifier.padding(start = 6.dp))
             }
-            Button({ pages.openAddFood() }, Modifier.weight(1f).height(52.dp), shape = MaterialTheme.shapes.medium, contentPadding = side) {
+            Button({ pages.openAddFood() }, Modifier.weight(1f).height(52.dp), shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 8.dp)) {
                 AppIcon(R.drawable.ic_add, null)
                 Text("Add food", Modifier.padding(start = 4.dp), maxLines = 1)
             }
-            OutlinedButton({ suggesting = true }, Modifier.height(52.dp), shape = MaterialTheme.shapes.medium, contentPadding = side) {
+            SideButton({ suggesting = true }) {
                 AppIcon(R.drawable.ic_lightbulb, null)
-                Text("Ideas", Modifier.padding(start = 6.dp))
+                Text("Suggest", Modifier.padding(start = 6.dp))
             }
         }
     }

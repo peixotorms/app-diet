@@ -15,11 +15,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,10 +58,7 @@ fun ProfileScreen(model: AppViewModel, data: AppData, today: LocalDate) {
     val metrics = data.profile?.let { bodyMetrics(it, data.weightOn(today) ?: it.startKg, today) }
     Column(Modifier.fillMaxSize().imePadding()) {
         ScreenTitle("Profile")
-        PrimaryTabRow(if (showTarget) 1 else 0, containerColor = MaterialTheme.colorScheme.background) {
-            Tab(!showTarget, { showTarget = false }, text = { Text("Body", style = MaterialTheme.typography.titleMedium) })
-            Tab(showTarget, { showTarget = true }, text = { Text("Target", style = MaterialTheme.typography.titleMedium) })
-        }
+        TwoTabs("Body", "Target", showTarget) { showTarget = it }
         if (showTarget) TargetForm(model, data, metrics) else BodyForm(model, data, metrics, today)
     }
 }
@@ -105,6 +100,7 @@ private fun BodyForm(model: AppViewModel, data: AppData, metrics: BodyMetrics?, 
     DateField(
         "Birth date", birthDate, { born = it.toEpochDay() }, Modifier.fillMaxWidth(), max = today,
         error = if (years != null && years < 18) "The formulas here are for adults" else null,
+        typed = birthDate == null,
     )
     NumberField(
         "Height", height, { height = it }, "cm", Modifier.fillMaxWidth(),

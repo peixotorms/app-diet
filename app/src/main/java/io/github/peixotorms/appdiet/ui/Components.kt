@@ -7,11 +7,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -25,8 +26,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -34,9 +37,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -57,7 +63,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -75,6 +80,14 @@ val screenPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom
 @Composable
 fun AppIcon(@DrawableRes id: Int, description: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) =
     Icon(painterResource(id), description, modifier, tint)
+
+/** Two sides of one screen. */
+@Composable
+fun TwoTabs(first: String, second: String, onSecond: Boolean, onChange: (Boolean) -> Unit) =
+    PrimaryTabRow(if (onSecond) 1 else 0, containerColor = MaterialTheme.colorScheme.background) {
+        Tab(!onSecond, { onChange(false) }, text = { Text(first, style = MaterialTheme.typography.titleMedium) })
+        Tab(onSecond, { onChange(true) }, text = { Text(second, style = MaterialTheme.typography.titleMedium) })
+    }
 
 /** The heading at the top of a tab. */
 @Composable
@@ -199,9 +212,12 @@ fun BandScale(bands: List<Band>, value: Double, modifier: Modifier = Modifier) {
     }
 }
 
+/** Choices in one line that scrolls sideways, or on several lines with [wrap]. */
 @Composable
-fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+fun <T> Chips(
+    options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, wrap: Boolean = false,
+) {
+    val chips = @Composable {
         options.forEach { option ->
             FilterChip(
                 selected = option == selected,
@@ -214,7 +230,20 @@ fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T)
             )
         }
     }
+    val gap = Arrangement.spacedBy(8.dp)
+    if (wrap) FlowRow(modifier, horizontalArrangement = gap) { chips() }
+    else Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = gap) { chips() }
 }
+
+@Composable
+fun SideButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) = OutlinedButton(
+    onClick, modifier.height(52.dp), enabled,
+    shape = MaterialTheme.shapes.medium,
+    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    contentPadding = PaddingValues(horizontal = 12.dp),
+    content = content,
+)
 
 @Composable
 fun NumberField(
@@ -246,11 +275,12 @@ fun DateField(
     modifier: Modifier = Modifier,
     max: LocalDate = LocalDate.now(),
     error: String? = null,
+    /** Opens with a field to type in, for dates that are decades away. */
+    typed: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     val touch = remember { MutableInteractionSource() }
-    val pressed by touch.collectIsPressedAsState()
-    LaunchedEffect(pressed) { if (pressed) open = true }
+    LaunchedEffect(touch) { touch.interactions.collect { if (it is PressInteraction.Release) open = true } }
     OutlinedTextField(
         value = date?.let(::longDate).orEmpty(),
         onValueChange = {},
@@ -263,14 +293,15 @@ fun DateField(
         interactionSource = touch,
         singleLine = true,
     )
-    if (open) DateDialog(date ?: max, max, onDismiss = { open = false }) { onChange(it); open = false }
+    if (open) DateDialog(date ?: max, max, onDismiss = { open = false }, typed = typed) { onChange(it); open = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateDialog(date: LocalDate, max: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+fun DateDialog(date: LocalDate, max: LocalDate, onDismiss: () -> Unit, typed: Boolean = false, onPick: (LocalDate) -> Unit) {
     val state = rememberDatePickerState(
-        initialSelectedDateMillis = date.toEpochDay() * DAY_MILLIS,
+        initialSelectedDateMillis = if (typed) null else date.toEpochDay() * DAY_MILLIS,
+        initialDisplayMode = if (typed) DisplayMode.Input else DisplayMode.Picker,
         yearRange = 1900..max.year,
         selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= max.toEpochDay() * DAY_MILLIS
@@ -316,9 +347,7 @@ fun EmptyNote(title: String, text: String, action: String? = null, onAction: () 
     Text(title, style = MaterialTheme.typography.titleMedium)
     Muted(text, Modifier.padding(top = 2.dp))
     if (action != null) {
-        TextButton(onAction, Modifier.padding(top = 4.dp), contentPadding = PaddingValues(0.dp)) {
-            Text(action, fontWeight = FontWeight.Bold)
-        }
+        SideButton(onAction, Modifier.padding(top = 12.dp)) { Text(action) }
     }
 }
 

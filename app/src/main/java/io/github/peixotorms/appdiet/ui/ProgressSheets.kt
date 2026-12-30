@@ -85,7 +85,7 @@ fun WeightSheet(model: AppViewModel, data: AppData, today: LocalDate, onDismiss:
 }
 
 @Composable
-fun SuggestionsSheet(data: AppData, today: LocalDate, onDismiss: () -> Unit) = Sheet("Ideas for today", onDismiss) {
+fun SuggestionsSheet(data: AppData, today: LocalDate, onDismiss: () -> Unit) = Sheet("Suggestions for today", onDismiss) {
     val eaten = data.totals(today)
     val t = data.targets
     val left = t.kcal - eaten.kcal
@@ -101,7 +101,7 @@ fun SuggestionsSheet(data: AppData, today: LocalDate, onDismiss: () -> Unit) = S
             Idea(idea)
         }
         left <= 0 -> Muted("You have reached your calories for today.", Modifier.padding(top = 8.dp))
-        data.foods.isEmpty() -> Muted("Ideas come from foods you have logged before. Add some food first.", Modifier.padding(top = 8.dp))
+        data.foods.isEmpty() -> Muted("Suggestions come from foods you have logged before. Add some food first.", Modifier.padding(top = 8.dp))
         else -> Muted("None of your foods fits in what is left today.", Modifier.padding(top = 8.dp))
     }
 }

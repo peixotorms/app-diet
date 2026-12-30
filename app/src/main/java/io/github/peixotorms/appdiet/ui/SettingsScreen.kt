@@ -16,7 +16,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,7 +80,7 @@ fun SettingsScreen(model: AppViewModel) {
                 keyboardOptions = address,
             )
             Text("Reasoning effort", style = MaterialTheme.typography.titleSmall)
-            Chips(AiSettings.EFFORTS, draft.effort, { it.ifEmpty { "Not sent" }.replaceFirstChar(Char::uppercase) }, { draft = draft.copy(effort = it) })
+            Chips(AiSettings.EFFORTS, draft.effort, { it.ifEmpty { "Not sent" }.replaceFirstChar(Char::uppercase) }, { draft = draft.copy(effort = it) }, wrap = true)
             Muted("More effort reads labels more carefully but takes longer. Choose \"Not sent\" for models without this setting.")
 
             when (val state = connection) {
@@ -92,7 +91,7 @@ fun SettingsScreen(model: AppViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val testing = connection is Ask.Running
                 val shape = MaterialTheme.shapes.medium
-                OutlinedButton({ model.testConnection(draft) }, Modifier.weight(1f).height(52.dp), enabled = draft.isReady && !testing, shape = shape) {
+                SideButton({ model.testConnection(draft) }, Modifier.weight(1f), enabled = draft.isReady && !testing) {
                     if (testing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Test")
                 }
                 Button({ model.saveAiSettings(draft) }, Modifier.weight(1f).height(52.dp), enabled = draft != saved, shape = shape) {
