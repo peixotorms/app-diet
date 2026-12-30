@@ -1,5 +1,6 @@
 package io.github.peixotorms.appdiet.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
@@ -102,13 +104,19 @@ private fun HealthSection(food: Food, openLegend: () -> Unit) {
                 if (concern.why.isNotEmpty()) Muted(concern.why)
             }
             when (concern.level) {
-                Concern.Level.HIGH -> Tag("High", dietColors.bad)
-                Concern.Level.MEDIUM -> Tag("Medium", dietColors.warning)
-                Concern.Level.LOW -> Tag("Low", dietColors.caution)
+                Concern.Level.HIGH -> LevelBadge("High", dietColors.bad)
+                Concern.Level.MEDIUM -> LevelBadge("Medium", dietColors.warning)
+                Concern.Level.LOW -> LevelBadge("Low", dietColors.caution)
             }
         }
     }
 }
+
+@Composable
+private fun LevelBadge(text: String, tint: Tint) = Text(
+    text, Modifier.background(tint.color, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+    style = MaterialTheme.typography.titleSmall, color = tint.ink, maxLines = 1,
+)
 
 @Composable
 private fun NutritionSection(food: Food) {

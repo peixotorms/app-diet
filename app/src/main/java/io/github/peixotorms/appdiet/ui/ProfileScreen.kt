@@ -90,7 +90,7 @@ private fun Measure(name: String, value: Double, unit: String, bands: List<Band>
     Muted(name)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("${oneDecimal(value)}$unit", Modifier.weight(1f), style = MaterialTheme.typography.displaySmall)
-        Tag(band.label, dietColors.of(band.tone))
+        Text(band.label, style = MaterialTheme.typography.titleLarge, color = dietColors.textOf(band.tone))
     }
     BandScale(bands, value, Modifier.padding(top = 10.dp))
 }

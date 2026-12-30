@@ -52,9 +52,9 @@ class DomainTest {
     @Test
     fun `body metrics follow the published formulas`() {
         assertEquals(24.69, bmi(80.0, 180.0), 0.01)
-        assertEquals("Healthy", bmiBands.bandOf(24.9).label)
+        assertEquals("Balanced", bmiBands.bandOf(24.9).label)
         assertEquals("Overweight", bmiBands.bandOf(25.0).label)
-        assertEquals("Obese III", bmiBands.bandOf(60.0).label)
+        assertEquals("Obese", bmiBands.bandOf(60.0).label)
         val p = Profile("", Sex.MALE, LocalDate.of(1986, 12, 31), 180.0, today, 80.0, Activity.SITTING)
         val m = bodyMetrics(p, 80.0, today)
         assertEquals(39, m.age) // birthday is tomorrow

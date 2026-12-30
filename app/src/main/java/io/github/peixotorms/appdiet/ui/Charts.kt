@@ -130,7 +130,7 @@ fun TimeChart(
                     drawLine(grid, Offset(left, y2), Offset(right, y2), 1.dp.toPx())
                     val badge = 20.dp.toPx()
                     val center = Offset(badge / 2, (y1 + y2) / 2)
-                    drawRoundRect(letters[i].color, center - Offset(badge / 2, badge / 2), Size(badge, badge), CornerRadius(badge * 0.3f))
+                    drawPath(squircle(center - Offset(badge / 2, badge / 2), Size(badge, badge)), letters[i].color)
                     val text = measurer.measure(grade.name, label.copy(color = letters[i].ink))
                     drawText(text, topLeft = center - Offset(text.size.width / 2f, text.size.height / 2f))
                 }

@@ -31,6 +31,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -155,7 +156,8 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) = Column {
                 label = {
                     // A fifth of a small screen has no room for the largest letters.
                     val density = LocalDensity.current
-                    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) { Text(it.label, maxLines = 1) }
+                    val largest = if (LocalConfiguration.current.screenWidthDp < 360) 1f else 1.15f
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(largest))) { Text(it.label, maxLines = 1) }
                 },
                 colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent),
             )

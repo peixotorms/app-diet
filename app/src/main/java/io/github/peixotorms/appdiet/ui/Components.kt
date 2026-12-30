@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -34,7 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -75,6 +76,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -91,6 +93,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -103,6 +106,12 @@ import io.github.peixotorms.appdiet.domain.bandOf
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sign
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 
 /** Space between the content and the edges of the screen. */
@@ -486,11 +495,26 @@ fun NoticeHost(notice: Notice?, onDone: () -> Unit, modifier: Modifier = Modifie
 
 // Letters, rings and scales
 
+/** A square whose sides curve all the way into its corners. */
+fun squircle(topLeft: Offset, size: Size) = Path().apply {
+    val steps = 96
+    fun bend(v: Double) = sign(v) * sqrt(abs(v))
+    repeat(steps) { i ->
+        val angle = 2 * PI * i / steps
+        val x = topLeft.x + size.width / 2 * (1 + bend(cos(angle))).toFloat()
+        val y = topLeft.y + size.height / 2 * (1 + bend(sin(angle))).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+private val Squircle = GenericShape { size, _ -> addPath(squircle(Offset.Zero, size)) }
+
 @Composable
 fun GradeBadge(grade: Grade?, size: Dp = 44.dp) {
     val tint = grade?.let { dietColors.of(it) }
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(tint?.color ?: MaterialTheme.colorScheme.surfaceContainerHighest)
+        Modifier.size(size).clip(Squircle).background(tint?.color ?: MaterialTheme.colorScheme.surfaceContainerHighest)
             .semantics(mergeDescendants = true) { contentDescription = grade?.let { "Health score ${it.name}" } ?: "Not scored" },
         contentAlignment = Alignment.Center,
     ) {
@@ -501,16 +525,6 @@ fun GradeBadge(grade: Grade?, size: Dp = 44.dp) {
         )
     }
 }
-
-/** A few words on a color, such as a change for the better. */
-@Composable
-fun Tag(text: String, tint: Tint?, modifier: Modifier = Modifier) = Text(
-    text,
-    modifier.clip(CircleShape).background(tint?.color ?: MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 10.dp, vertical = 4.dp),
-    style = MaterialTheme.typography.titleSmall,
-    color = tint?.ink ?: MaterialTheme.colorScheme.onSurfaceVariant,
-    maxLines = 1,
-)
 
 /** A circle that closes when a goal is reached. */
 @Composable
@@ -541,39 +555,41 @@ fun Meter(fraction: Double, color: Color, modifier: Modifier = Modifier, height:
     }
 }
 
-/** A scale of colored bands with a knob at [value], and the limits written under it. */
+/** Equally wide [bands] with their limits above, their names below, and a knob at [value]. */
 @Composable
 fun BandScale(bands: List<Band>, value: Double, modifier: Modifier = Modifier) {
     val colors = bands.map { dietColors.of(it.tone).color }
-    val ink = MaterialTheme.colorScheme.onSurface
-    val from = bands.first().from
-    val span = bands.last().to - from
-    Column(modifier.semantics(mergeDescendants = true) { contentDescription = "${bands.bandOf(value).label}, ${oneDecimal(value)}" }) {
-        Canvas(Modifier.fillMaxWidth().height(20.dp)) {
-            val gap = 3.dp.toPx()
-            val bar = 6.dp.toPx()
-            bands.forEachIndexed { i, band ->
-                val x1 = ((band.from - from) / span).toFloat() * size.width
-                val x2 = ((band.to - from) / span).toFloat() * size.width - if (i < bands.lastIndex) gap else 0f
-                drawRoundRect(colors[i], Offset(x1, (size.height - bar) / 2), Size(x2 - x1, bar), CornerRadius(bar / 2))
+    val current = bands.indexOf(bands.bandOf(value))
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal, textAlign = TextAlign.Center)
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier.clearAndSetSemantics { contentDescription = "${bands[current].label}, ${oneDecimal(value)}" }) {
+        // All names get the same size, small enough for the longest one.
+        val widest = bands.maxOf { measurer.measure(it.label, style, softWrap = false).size.width }
+        val room = constraints.maxWidth / bands.size * 0.96f
+        val names = if (widest > room) style.copy(fontSize = style.fontSize * (room / widest)) else style
+        Column {
+            Row {
+                Spacer(Modifier.weight(0.5f))
+                bands.drop(1).forEach { Text(grams(it.from), Modifier.weight(1f), style = style, color = quiet, maxLines = 1) }
+                Spacer(Modifier.weight(0.5f))
             }
-            val radius = size.height / 2
-            val x = (((value - from) / span).coerceIn(0.0, 1.0).toFloat() * size.width).coerceIn(radius, size.width - radius)
-            drawCircle(ink, radius, Offset(x, radius))
-            drawCircle(Color.White, radius - 4.dp.toPx(), Offset(x, radius))
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            bands.forEachIndexed { i, band ->
-                Text(
-                    if (i == 0) "" else grams(band.from),
-                    Modifier.weight(((band.to - band.from) / span).toFloat()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 1,
-                    softWrap = false,
-                )
+            Canvas(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(20.dp)) {
+                val gap = 3.dp.toPx()
+                val bar = 6.dp.toPx()
+                val width = (size.width - gap * bands.lastIndex) / bands.size
+                colors.forEachIndexed { i, color ->
+                    drawRoundRect(color, Offset(i * (width + gap), (size.height - bar) / 2), Size(width, bar), CornerRadius(bar / 2))
+                }
+                val radius = size.height / 2
+                val border = 1.dp.toPx()
+                val band = bands[current]
+                val along = ((value - band.from) / (band.to - band.from)).coerceIn(0.0, 1.0).toFloat()
+                val knob = Offset((current * (width + gap) + along * width).coerceIn(radius, size.width - radius), radius)
+                drawCircle(Color.White, radius, knob)
+                drawCircle(colors[current], radius - border / 2, knob, style = Stroke(border))
             }
+            Row { bands.forEach { Text(it.label, Modifier.weight(1f), style = names, color = quiet, maxLines = 1, softWrap = false) } }
         }
     }
 }

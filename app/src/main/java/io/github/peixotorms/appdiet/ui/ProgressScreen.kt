@@ -389,12 +389,12 @@ private fun Comparisons(rows: List<Comparison>, metric: Metric) {
             if (change == null || percent == null) {
                 Muted("No data")
             } else {
-                val tint = when (row.better) { true -> dietColors.good; false -> dietColors.bad; null -> dietColors.neutral }
+                val color = when (row.better) { true -> dietColors.goodText; false -> dietColors.badText; null -> dietColors.neutralText }
                 val meaning = when (row.better) { true -> "better"; false -> "worse"; null -> "no change" }
                 val arrow = if (row.better == null) "" else if (change > 0) "↑ " else "↓ "
-                Tag(
-                    "$arrow${oneDecimal(abs(percent))}%", tint,
-                    Modifier.semantics { contentDescription = "${signed(percent, oneDecimal(abs(percent)))} percent, $meaning" },
+                Text(
+                    "$arrow${oneDecimal(abs(percent))}%", Modifier.semantics { contentDescription = "${signed(percent, oneDecimal(abs(percent)))} percent, $meaning" },
+                    style = MaterialTheme.typography.titleLarge, color = color,
                 )
             }
         }

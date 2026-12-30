@@ -167,14 +167,24 @@ fun TargetPage(model: AppViewModel, data: AppData, today: LocalDate, pages: Page
         ShareStepper("Protein", protein, base / 4.0) { protein = it }
         ShareStepper("Carbs", carbs, base / 4.0) { carbs = it }
         ShareStepper("Fat", fat, base / 9.0) { fat = it }
-        Tag(
-            when {
-                total == 100 -> "Adds up to 100%"
-                total < 100 -> "Adds up to $total%, give out ${100 - total}% more"
-                else -> "Adds up to $total%, take away ${total - 100}%"
-            },
-            if (total == 100) dietColors.good else dietColors.bad,
-        )
+        Hairline()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Total", style = MaterialTheme.typography.titleMedium)
+                Muted(
+                    when {
+                        total == 100 -> "${whole(base.toDouble())} kcal a day"
+                        total < 100 -> "Give out ${100 - total}% more"
+                        else -> "Take away ${total - 100}%"
+                    },
+                )
+            }
+            // In line with the shares above, which have a button after them.
+            Text(
+                "$total%", Modifier.padding(end = 48.dp).width(64.dp), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
+                color = if (total == 100) dietColors.goodText else dietColors.badText,
+            )
+        }
         SectionTitle("Daily limits", Modifier.padding(top = 16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NumberField("Sugar limit", sugarText, { sugarText = it }, "g", Modifier.weight(1f))

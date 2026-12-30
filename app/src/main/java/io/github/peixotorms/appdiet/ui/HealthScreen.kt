@@ -175,7 +175,7 @@ fun LegendPage(pages: Pages) = Column(Modifier.fillMaxSize()) {
     PageBar("What the letters mean", pages::back)
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = edge).navigationBarsPadding().padding(bottom = 24.dp)) {
         Text(
-            "The letter says how good a food is for your health, not for your diet. Calories do not count. Olive oil scores well although it is rich, and a zero-sugar drink scores badly if it is mostly additives.",
+            "The letter says how good a food is for your health, not for your diet.",
             Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyLarge,
         )
         Grade.entries.forEachIndexed { i, grade ->

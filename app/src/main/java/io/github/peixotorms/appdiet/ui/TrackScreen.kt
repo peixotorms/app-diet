@@ -228,13 +228,12 @@ private fun ColumnScope.Added(model: AppViewModel, data: AppData, result: LogRes
             Column(Modifier.padding(start = edge + 58.dp, end = edge, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Muted(macroText(entry.nutrients))
                 entry.foodId?.let { data.foodsById[it] }?.reason?.takeIf(String::isNotEmpty)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                if (logged.isNew) Tag("New in your foods", null)
-                else if (logged.changes.isNotEmpty()) Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-                    Text(
-                        "Updated from the label: " + logged.changes.joinToString(", ") { "${it.label.lowercase()} ${it.from} to ${it.to}" },
-                        Modifier.padding(12.dp, 8.dp), style = MaterialTheme.typography.titleSmall,
-                    )
+                val news = when {
+                    logged.isNew -> "New in your foods"
+                    logged.changes.isNotEmpty() -> "Updated from the label: " + logged.changes.joinToString(", ") { "${it.label.lowercase()} ${it.from} to ${it.to}" }
+                    else -> null
                 }
+                if (news != null) Text(news, style = MaterialTheme.typography.titleSmall, color = dietColors.neutralText)
             }
         }
         if (result.skipped.isNotEmpty()) Panel(Modifier.padding(horizontal = edge, vertical = 12.dp)) {

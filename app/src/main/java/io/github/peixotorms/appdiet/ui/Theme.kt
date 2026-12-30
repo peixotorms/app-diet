@@ -42,13 +42,17 @@ data class DietColors(
     val grid: Color,
     /** The chosen half of a switch, lifted off its gray background. */
     val raised: Color,
+    /** The same meanings for words. On white, letters need deeper shades than bars and rings to be readable. */
+    val goodText: Color,
+    val neutralText: Color,
+    val warningText: Color,
+    val badText: Color,
 ) {
     val good = Tint(Color(0xFF9AE600), Ink)
     val neutral = Tint(Color(0xFF53EAFD), Ink)
     val caution = Tint(Color(0xFFFFDF20), Ink)
     val warning = Tint(Color(0xFFFF8904), Ink)
     val bad = Tint(Color(0xFFFB2C36), White)
-    val extreme = Tint(Color(0xFF8E51FF), White)
 
     private val grades = listOf(
         Tint(Color(0xFF0E8A4A), White), Tint(Color(0xFF73C82C), Ink), Tint(Color(0xFFFBC707), Ink), Tint(Color(0xFFF47216), Ink), Tint(Color(0xFFEF3120), White),
@@ -57,11 +61,17 @@ data class DietColors(
     fun of(grade: Grade) = grades[grade.ordinal]
 
     fun of(tone: Tone) = when (tone) {
+        Tone.LOW -> neutral
         Tone.GOOD -> good
-        Tone.CAUTION -> caution
         Tone.WARNING -> warning
         Tone.BAD -> bad
-        Tone.EXTREME -> extreme
+    }
+
+    fun textOf(tone: Tone) = when (tone) {
+        Tone.LOW -> neutralText
+        Tone.GOOD -> goodText
+        Tone.WARNING -> warningText
+        Tone.BAD -> badText
     }
 }
 
@@ -69,8 +79,14 @@ private val Ink = Color(0xFF0D0D0D)
 private val White = Color(0xFFFFFFFF)
 private val Fill = Color(0xFFF4F4F4)
 
-private val lightDiet = DietColors(line = Color(0xFF00B8DB), track = Color(0xFFEBEBEB), grid = Color(0xFFEFEFEF), raised = White)
-private val darkDiet = DietColors(line = Color(0xFF53EAFD), track = Color(0xFF2C2C2F), grid = Color(0xFF222225), raised = Color(0xFF3A3A3E))
+private val lightDiet = DietColors(
+    line = Color(0xFF00B8DB), track = Color(0xFFEBEBEB), grid = Color(0xFFEFEFEF), raised = White,
+    goodText = Color(0xFF008200), neutralText = Color(0xFF007A99), warningText = Color(0xFFC94100), badText = Color(0xFFE7000B),
+)
+private val darkDiet = DietColors(
+    line = Color(0xFF53EAFD), track = Color(0xFF2C2C2F), grid = Color(0xFF222225), raised = Color(0xFF3A3A3E),
+    goodText = Color(0xFF9AE600), neutralText = Color(0xFF53EAFD), warningText = Color(0xFFFF8904), badText = Color(0xFFFF6467),
+)
 
 private val LocalDietColors = staticCompositionLocalOf { lightDiet }
 

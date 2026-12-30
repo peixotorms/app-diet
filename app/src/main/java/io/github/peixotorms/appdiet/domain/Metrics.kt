@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
 /** A band of a colored scale. [tone] says how good it is, never which color it gets. */
 data class Band(val label: String, val from: Double, val to: Double, val tone: Tone)
 
-enum class Tone { GOOD, CAUTION, WARNING, BAD, EXTREME }
+enum class Tone { LOW, GOOD, WARNING, BAD }
 
 /** What a person can weigh, in kg. Anything else is a typing mistake. */
 val bodyWeights = 20.0..400.0
@@ -16,15 +16,15 @@ fun age(birthDate: LocalDate, today: LocalDate): Int = Period.between(birthDate,
 
 fun bmi(kg: Double, heightCm: Double): Double = kg / ((heightCm / 100) * (heightCm / 100))
 
-/** World Health Organization classes for adults. */
-val bmiBands = listOf(
-    Band("Underweight", 15.0, 18.5, Tone.WARNING),
-    Band("Healthy", 18.5, 25.0, Tone.GOOD),
-    Band("Overweight", 25.0, 30.0, Tone.CAUTION),
-    Band("Obese I", 30.0, 35.0, Tone.WARNING),
-    Band("Obese II", 35.0, 40.0, Tone.BAD),
-    Band("Obese III", 40.0, 45.0, Tone.EXTREME),
+private fun bodyBands(low: Double, balanced: Double, over: Double, obese: Double, high: Double) = listOf(
+    Band("Underweight", low, balanced, Tone.LOW),
+    Band("Balanced", balanced, over, Tone.GOOD),
+    Band("Overweight", over, obese, Tone.WARNING),
+    Band("Obese", obese, high, Tone.BAD),
 )
+
+/** World Health Organization limits for adults. */
+val bmiBands = bodyBands(15.0, 18.5, 25.0, 30.0, 40.0)
 
 fun healthyWeightRange(heightCm: Double): ClosedFloatingPointRange<Double> {
     val m2 = (heightCm / 100) * (heightCm / 100)
@@ -35,7 +35,7 @@ fun healthyWeightRange(heightCm: Double): ClosedFloatingPointRange<Double> {
 fun bodyFat(bmi: Double, age: Int, sex: Sex): Double =
     (1.20 * bmi + 0.23 * age - (if (sex == Sex.MALE) 10.8 else 0.0) - 5.4).coerceAtLeast(3.0)
 
-/** Healthy ranges by age and sex from Gallagher et al. (2000). */
+/** Ranges by age and sex from Gallagher et al. (2000), who derived them from the BMI limits. */
 fun bodyFatBands(age: Int, sex: Sex): List<Band> {
     val (low, high, obese) = when (sex) {
         Sex.FEMALE -> when {
@@ -49,12 +49,7 @@ fun bodyFatBands(age: Int, sex: Sex): List<Band> {
             else -> Triple(13.0, 25.0, 30.0)
         }
     }
-    return listOf(
-        Band("Low", low - 6, low, Tone.WARNING),
-        Band("Healthy", low, high, Tone.GOOD),
-        Band("High", high, obese, Tone.CAUTION),
-        Band("Very high", obese, obese + 12, Tone.BAD),
-    )
+    return bodyBands(low - 6, low, high, obese, obese + 12)
 }
 
 fun List<Band>.bandOf(value: Double): Band = firstOrNull { value < it.to } ?: last()

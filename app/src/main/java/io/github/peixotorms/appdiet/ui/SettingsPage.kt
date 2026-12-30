@@ -11,6 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,9 +68,9 @@ fun SettingsPage(model: AppViewModel, pages: Pages) {
             Pills(AiSettings.EFFORTS, draft.effort, { it.ifEmpty { "Not sent" }.replaceFirstChar(Char::uppercase) }, { draft = draft.copy(effort = it) }, wrap = true)
             Muted("More effort reads labels more carefully but takes longer. Choose \"Not sent\" for models without this setting.", Modifier.padding(bottom = 8.dp))
         }
-        Column(Modifier.padding(start = edge, end = edge, top = 8.dp)) {
+        Column(Modifier.padding(start = edge, end = edge, top = 14.dp)) {
             when (val state = connection) {
-                is Ask.Done -> Tag(state.message, dietColors.good)
+                is Ask.Done -> Text(state.message, style = MaterialTheme.typography.titleSmall, color = dietColors.goodText)
                 is Ask.Failed -> ErrorNote(state.message)
                 else -> Unit
             }

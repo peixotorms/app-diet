@@ -28,7 +28,7 @@ your choice reads photos and notes, fills in calories and macros, and scores how
 ## Design
 
 White or near-black, soft grays, and few but vivid colors with a fixed meaning: blue is neutral, then green for good, and
-yellow, orange, red and purple for increasingly bad. The health letters have their own five colors. Colors, type and shapes are in `ui/Theme.kt`, shared parts in `ui/Components.kt`. The typeface is
+yellow, orange and red for increasingly bad. The health letters have their own five colors. Colors, type and shapes are in `ui/Theme.kt`, shared parts in `ui/Components.kt`. The typeface is
 [Geist](https://github.com/vercel/geist-font), under the license in `GEIST-LICENSE.txt`.
 
 ## Build
