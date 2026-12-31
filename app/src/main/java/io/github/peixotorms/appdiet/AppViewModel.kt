@@ -64,6 +64,8 @@ class AppViewModel(application: Application, private val saved: SavedStateHandle
     /** Null means today, whenever "Add" is pressed. */
     val draftDay: StateFlow<Long?> = saved.getStateFlow("day", null)
     val photos = MutableStateFlow<List<File>>(emptyList())
+    /** The draft is for a pork check, not for the diary. */
+    val pork: StateFlow<Boolean> = saved.getStateFlow("pork", false)
     val photoError = MutableStateFlow<String?>(null)
 
     val advice = MutableStateFlow<Ask>(Ask.Idle)
@@ -83,7 +85,7 @@ class AppViewModel(application: Application, private val saved: SavedStateHandle
         }
         viewModelScope.launch {
             analysis.collect {
-                if (it is Analysis.Done) {
+                if (it is Analysis.Done || it is Analysis.Checked) {
                     clearDraft()
                 }
             }
@@ -96,6 +98,12 @@ class AppViewModel(application: Application, private val saved: SavedStateHandle
 
     fun setDraftDate(date: LocalDate?) {
         saved["day"] = date?.toEpochDay()
+    }
+
+    /** The photos and the note stay, so that food can be checked first and added after. */
+    fun setPork(on: Boolean) {
+        saved["pork"] = on
+        resetAnalysis()
     }
 
     private fun clearDraft() {
@@ -129,7 +137,9 @@ class AppViewModel(application: Application, private val saved: SavedStateHandle
 
     suspend fun thumbnail(file: File) = withContext(Dispatchers.IO) { runCatching { app.photos.thumbnail(file) }.getOrNull() }
 
-    fun analyze() = app.analyzer.start(note.value, draftDay.value?.let(LocalDate::ofEpochDay) ?: LocalDate.now())
+    fun analyze() =
+        if (pork.value) app.analyzer.checkPork(note.value)
+        else app.analyzer.log(note.value, draftDay.value?.let(LocalDate::ofEpochDay) ?: LocalDate.now())
 
     fun cancelAnalysis() = app.analyzer.cancel()
 

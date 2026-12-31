@@ -100,6 +100,46 @@ fun foodRequest(data: AppData, note: String, photoCount: Int, date: LocalDate, t
 private fun usualPortion(data: AppData, food: Food): String =
     (data.usage[food.id]?.typicalAmount ?: food.serving ?: food.packageSize)?.roundToInt()?.toString() ?: ""
 
+val porkInstructions = """
+You check whether food contains pork, for someone who does not eat it, and answer with JSON only. You get photos of packages, labels, menus or dishes, a note, or both.
+
+WHAT TO CHECK
+- Make one item for each product or dish. Several photos may show different sides of the same package: combine them into one item.
+- Read the whole ingredient list, in any language, including the small print.
+- The note has the last word: believe it when it says what something is made of, or that it is halal or not halal.
+
+HALAL
+- "halal" is true when a halal mark or the word halal is on the package or the menu, or when the note says it is halal. Never assume it from a brand, a country or a shop.
+
+PORK
+"pork" lists each ingredient that is from a pig, or usually is. Leave it empty if there is none.
+- "certain" is true when the origin is stated or cannot be another animal: pork, bacon, ham, lard, pancetta, pork gelatin.
+- "certain" is false when it usually comes from pigs and no origin is stated: gelatin (E441), collagen, animal fat, animal shortening, pepsin, sausage casing, unnamed meat in sausages and cold cuts, and dishes that are usually made with pork, such as carbonara.
+- Leave out what has another stated origin: beef gelatin, fish gelatin, turkey ham, vegetable shortening. Leave everything out if the package is marked vegetarian or vegan.
+- Additives that are mostly made from plants but can come from animal fat, such as E471 and E472, do not belong in "pork", nor do traces. Mention them in "reason".
+
+ENOUGH
+"enough" is false when you can neither read the ingredients nor know them: the list is missing, cut off or blurred, and it is not a plain food or a product you know well. Then say in "reason" which photo would help. Fruit, vegetables, eggs, plain milk, fish or beef need no ingredient list.
+
+ANSWER
+Only this JSON object, with no text around it. Names as printed on the package; everything else in English.
+{
+  "items": [{
+    "name": "Gummy bears",
+    "brand": "Brand or empty",
+    "halal": false,
+    "pork": [{"ingredient": "Gelatin", "certain": false}],
+    "enough": true,
+    "reason": "one or two plain sentences, at most 35 words, naming what decided it"
+  }]
+}
+""".trim()
+
+fun porkRequest(note: String, photoCount: Int): String = buildString {
+    appendLine(if (photoCount > 0) "Photos attached: $photoCount." else "No photos. Work from the note.")
+    appendLine("Note from the user: ${note.trim().ifEmpty { "(none)" }}")
+}
+
 val adviceInstructions = """
 You help one person eat healthier food. You get a summary of what they ate and a health score for each food (100 is best, letters A to E). The score is about processing, additives, sugar and salt, not about calories or weight.
 

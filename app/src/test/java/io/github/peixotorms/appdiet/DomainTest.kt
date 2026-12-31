@@ -160,12 +160,25 @@ class DomainTest {
     @Test
     fun `weight is compared with a month, six months and a year ago`() {
         val rows = data(weights = weights).compare(Metric.WEIGHT, today)
-        assertEquals(listOf("Previous month", "6 months ago", "Previous year", "Since the start"), rows.map { it.label })
+        assertEquals(listOf("Previous month", "6 months ago", "Previous year"), rows.map { it.label })
         assertEquals(-20.0, rows[2].percent!!, 1e-9)
         assertEquals(-11.11, rows[1].percent!!, 0.01)
         assertTrue(rows.all { it.better == true })
         val gaining = data(weights = weights, targets = Targets(goalKg = 110.0)).compare(Metric.WEIGHT, today)
         assertTrue(gaining.all { it.better == false })
+    }
+
+    @Test
+    fun `weight is also compared with the day the goal was set`() {
+        fun row(goalDaysAgo: Long) = data(weights = weights, targets = Targets(goalKg = 75.0, goalDate = today.minusDays(goalDaysAgo)))
+            .compare(Metric.WEIGHT, today).last()
+        assertEquals("Since you set your goal", row(20).label)
+        assertEquals(84.0, row(20).then!!, 0.0)
+        assertEquals(-4.0, row(20).change!!, 1e-9)
+        assertEquals(true, row(20).better)
+        // Set today: nothing has changed yet.
+        assertEquals(0.0, row(0).change!!, 0.0)
+        assertNull(row(0).better)
     }
 
     @Test

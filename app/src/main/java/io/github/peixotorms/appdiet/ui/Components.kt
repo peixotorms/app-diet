@@ -234,11 +234,16 @@ private fun PillButton(
 }
 
 @Composable
-fun RoundButton(@DrawableRes icon: Int, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) = Surface(
-    onClick, modifier.size(48.dp), enabled, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest,
+fun RoundButton(
+    @DrawableRes icon: Int, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    size: Dp = 48.dp, iconSize: Dp = 22.dp, primary: Boolean = false,
+) = Surface(
+    onClick, modifier.size(size), enabled, shape = CircleShape,
+    color = if (!primary) MaterialTheme.colorScheme.surfaceContainerHighest
+    else if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
 ) {
     Box(contentAlignment = Alignment.Center) {
-        AppIcon(icon, description, Modifier.size(22.dp), LocalContentColor.current.copy(alpha = if (enabled) 1f else 0.3f))
+        AppIcon(icon, description, Modifier.size(iconSize), LocalContentColor.current.copy(alpha = if (enabled) 1f else 0.3f))
     }
 }
 
@@ -246,6 +251,7 @@ fun RoundButton(@DrawableRes icon: Int, description: String, onClick: () -> Unit
 @Composable
 fun <T> Segmented(
     options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, spoken: (T) -> String = label,
+    icon: ((T) -> Int)? = null,
 ) = Row(
     modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(3.dp).selectableGroup(),
 ) {
@@ -258,10 +264,9 @@ fun <T> Segmented(
                 .semantics { contentDescription = spoken(option) },
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                label(option), style = MaterialTheme.typography.labelLarge, maxLines = 1,
-                color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            val color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            if (icon != null) AppIcon(icon(option), null, Modifier.size(28.dp), color)
+            else Text(label(option), style = MaterialTheme.typography.labelLarge, maxLines = 1, color = color)
         }
     }
 }

@@ -111,7 +111,7 @@ fun AppData.compare(metric: Metric, today: LocalDate): List<Comparison> {
     if (metric == Metric.WEIGHT) {
         val now = weightOn(today)
         val rows = past.map { (label, date) -> comparison(metric, label, weightOn(date), now) }
-        return rows + comparison(metric, "Since the start", weights.firstOrNull()?.kg, now)
+        return if (targets.goalKg == null) rows else rows + comparison(metric, "Since you set your goal", goalStart?.kg, now)
     }
     val now = average(metric, today.minusDays(29), today)
     return past.map { (label, date) -> comparison(metric, label, average(metric, date.minusDays(29), date), now) }

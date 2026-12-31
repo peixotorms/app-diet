@@ -252,8 +252,9 @@ private fun Diary(entries: List<Entry>, onOpen: (Entry) -> Unit) = Column {
 private fun AnalysisNote(analysis: Analysis, onOpen: () -> Unit, onClose: () -> Unit) {
     val (text, action) = when (analysis) {
         Analysis.Idle -> return
-        is Analysis.Running -> "Reading your food" to "Open"
+        is Analysis.Running -> (if (analysis.pork) "Checking for pork" else "Reading your food") to "Open"
         is Analysis.Failed -> "The food could not be read" to "Open"
+        is Analysis.Checked -> "Pork check finished" to "Review"
         is Analysis.Done -> {
             val foods = analysis.result.logged.size
             val weighed = analysis.result.weights.isNotEmpty()
@@ -324,6 +325,7 @@ private fun TrendView(data: AppData, today: LocalDate, modifier: Modifier) = Col
             Modifier.padding(top = 14.dp),
         )
         Comparisons(remember(data, metric, today) { data.compare(metric, today) }, metric)
+        if (isWeight && data.weights.isNotEmpty()) AllTime(data.weights)
     }
 }
 
@@ -377,10 +379,23 @@ private fun TrendReadout(metric: Metric, points: List<Point>, selected: Point?, 
 }
 
 @Composable
+private fun AllTime(weights: List<Weight>) {
+    listOf("All-time high" to weights.maxBy { it.kg }, "All-time low" to weights.minBy { it.kg }).forEach { (label, weight) ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.titleMedium)
+                Muted(longDate(weight.date))
+            }
+            Text("${oneDecimal(weight.kg)} kg", style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
 private fun Comparisons(rows: List<Comparison>, metric: Metric) {
     val isWeight = metric == Metric.WEIGHT
     fun amount(value: Double) = "${if (isWeight) oneDecimal(value) else grams(value)} ${metric.unit}"
-    SectionTitle(if (isWeight) "Compared with before" else "Last 30 days, compared", Modifier.padding(top = 32.dp, bottom = 6.dp))
+    SectionTitle(if (isWeight) "Your Stats" else "Last 30 days, compared", Modifier.padding(top = 32.dp, bottom = 6.dp))
     rows.forEach { row ->
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

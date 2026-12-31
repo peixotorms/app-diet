@@ -3,6 +3,7 @@ package io.github.peixotorms.appdiet
 import io.github.peixotorms.appdiet.ai.AiException
 import io.github.peixotorms.appdiet.ai.AiSettings
 import io.github.peixotorms.appdiet.ai.ApiFormat
+import io.github.peixotorms.appdiet.ai.Pork
 import io.github.peixotorms.appdiet.ai.findExisting
 import io.github.peixotorms.appdiet.ai.formatValue
 import io.github.peixotorms.appdiet.ai.httpError
@@ -10,6 +11,8 @@ import io.github.peixotorms.appdiet.ai.merge
 import io.github.peixotorms.appdiet.ai.parseAdvice
 import io.github.peixotorms.appdiet.ai.foodRequest
 import io.github.peixotorms.appdiet.ai.parseFoodReply
+import io.github.peixotorms.appdiet.ai.parsePorkReply
+import io.github.peixotorms.appdiet.ai.porkRequest
 import io.github.peixotorms.appdiet.ai.replyText
 import io.github.peixotorms.appdiet.ai.requestBody
 import io.github.peixotorms.appdiet.domain.AppData
@@ -201,6 +204,37 @@ class AiTest {
     fun `advice without a replacement is dropped`() {
         val advice = parseAdvice("""{"summary":"ok","changes":[{"food":"Cola","replace_with":"Water"},{"food":"Chips"}]}""", LocalDate.EPOCH)
         assertEquals(listOf("Cola"), advice.swaps.map { it.food })
+    }
+
+    private fun pork(fields: String) = parsePorkReply("""{"items":[{"name":"X",$fields}]}""").single()
+
+    @Test
+    fun `halal is safe whatever else was found`() {
+        assertEquals(Pork.HALAL, pork(""""halal":true,"pork":[{"ingredient":"Gelatin","certain":false}],"enough":false""").verdict)
+        assertEquals(Pork.HALAL, pork(""""halal":true,"pork":[{"ingredient":"Ham","certain":true}]""").verdict)
+    }
+
+    @Test
+    fun `pork is certain, or likely when no origin is stated`() {
+        assertEquals(Pork.YES, pork(""""halal":false,"pork":[{"ingredient":"Gelatin","certain":false},{"ingredient":"Lard","certain":true}],"enough":true""").verdict)
+        val likely = pork(""""pork":[{"ingredient":"Gelatin"}],"enough":true""")
+        assertEquals(Pork.LIKELY, likely.verdict)
+        assertEquals("Gelatin", likely.reason)
+    }
+
+    @Test
+    fun `no pork is only said when the ingredients are known`() {
+        assertEquals(Pork.NONE, pork(""""halal":false,"pork":[],"enough":true,"reason":"Only milk."""").verdict)
+        assertEquals(Pork.UNKNOWN, pork(""""halal":false,"pork":[],"enough":false""").verdict)
+        assertEquals(Pork.UNKNOWN, pork(""""brand":null""").verdict)
+        assertTrue(parsePorkReply("""{"items":[]}""").isEmpty())
+        assertThrows(AiException::class.java) { parsePorkReply("I cannot see any food.") }
+    }
+
+    @Test
+    fun `the pork request has the note`() {
+        assertEquals("Photos attached: 2.\nNote from the user: it is halal\n", porkRequest(" it is halal ", 2))
+        assertTrue(porkRequest("", 0).startsWith("No photos."))
     }
 
     @Test

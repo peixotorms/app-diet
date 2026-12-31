@@ -15,20 +15,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,8 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.heading
@@ -54,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.peixotorms.appdiet.Analysis
 import io.github.peixotorms.appdiet.AppViewModel
 import io.github.peixotorms.appdiet.R
+import io.github.peixotorms.appdiet.ai.Pork
 import io.github.peixotorms.appdiet.data.LogResult
 import io.github.peixotorms.appdiet.domain.AppData
 import io.github.peixotorms.appdiet.domain.grade
@@ -63,13 +67,14 @@ import kotlinx.coroutines.delay
 
 private const val MAX_PHOTOS = 10
 
-/** Logs food from photos and notes, and body weight from a note or the scale button. */
+/** Logs food from photos and notes, and body weight from a note or the scale button. Behind the pig it checks food for pork instead. */
 @Composable
 fun TrackScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: Pages) {
     val analysis by model.analysis.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         when (val state = analysis) {
             is Analysis.Done -> Added(model, data, state.result, today, pages)
+            is Analysis.Checked -> Checked(model, state)
             is Analysis.Running -> Reading(model, state)
             else -> BoxWithConstraints {
                 val tight = maxHeight < 400.dp
@@ -79,8 +84,19 @@ fun TrackScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: Pag
     }
 }
 
+@Composable
+private fun TrackTitle(model: AppViewModel) {
+    val pork by model.pork.collectAsStateWithLifecycle()
+    ScreenTitle("Track") {
+        Segmented(
+            listOf(false, true), pork, { if (it) "Pork check" else "Track food" }, model::setPork, Modifier.padding(end = 8.dp).width(148.dp),
+            icon = { if (it) R.drawable.ic_pig else R.drawable.ic_nav_track },
+        )
+    }
+}
+
 /**
- * Written like a chat: the question in the middle, and a box with the photos and the note at the bottom.
+ * A large photo button in the middle, and a box for the photos and the note at the bottom.
  * [tight] is for small phones with the keyboard open, where the box needs all the room.
  */
 @Composable
@@ -89,62 +105,91 @@ private fun ColumnScope.Draft(model: AppViewModel, data: AppData, failure: Strin
     val draftDay by model.draftDay.collectAsStateWithLifecycle()
     val photos by model.photos.collectAsStateWithLifecycle()
     val photoError by model.photoError.collectAsStateWithLifecycle()
+    val pork by model.pork.collectAsStateWithLifecycle()
     val ai by model.ai.collectAsStateWithLifecycle()
     var weighing by rememberSaveable { mutableStateOf(false) }
     val date = draftDay?.let(LocalDate::ofEpochDay) ?: today
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { uris ->
         if (uris.isNotEmpty()) model.addPhotos(uris.take(MAX_PHOTOS - photos.size))
     }
+    val room = photos.size < MAX_PHOTOS
 
     if (tight) Spacer(Modifier.statusBarsPadding())
     else {
-        ScreenTitle("Track")
-        DayPills(date, today, { model.setDraftDate(it.takeIf { day -> day != today }) }, Modifier.padding(horizontal = edge, vertical = 4.dp))
+        TrackTitle(model)
+        // A pork check has no day. Its room stays, so the photo button is in the same place on both.
+        if (pork) Spacer(Modifier.height(50.dp))
+        else DayPills(date, today, { model.setDraftDate(it.takeIf { day -> day != today }) }, Modifier.padding(horizontal = edge, vertical = 4.dp))
     }
-    Column(
-        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = edge, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (!tight) Text("What did you eat?", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-        if (photos.isEmpty() && note.isBlank()) Text(
-            "Take photos, write a note, or both. You can also write your weight, like \"81.4 kg today\". Photos are deleted once they are read.",
-            Modifier.padding(horizontal = 12.dp), textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (!ai.isReady) EmptyNote("Connect your AI first", "Reading food needs an endpoint, a key and a model.", "Open AI Settings", pages::openAi)
-        photoError?.let { ErrorNote(it) }
-        failure?.let { ErrorNote(it) }
-    }
-    Surface(
-        Modifier.fillMaxWidth().padding(12.dp), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    ) {
-        Column(Modifier.padding(8.dp)) {
-            if (photos.isNotEmpty()) PhotoRow(model, photos, if (tight) 56.dp else 84.dp, Modifier.padding(6.dp), onRemove = model::removePhoto)
-            TextField(
-                value = note,
-                onValueChange = model::setNote,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 168.dp),
-                placeholder = { Text(if (photos.isEmpty()) "2 boiled eggs and a banana" else "Add a note, like \"ate half of it\"") },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                colors = plainField(Color.Transparent),
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        val errors = listOfNotNull(photoError, failure)
+        // The photo button, and then the question, give way when the keyboard or a message needs the room.
+        val messages = 84.dp * errors.size + if (ai.isReady) 0.dp else 200.dp
+        val asks = maxHeight - messages >= 148.dp
+        val photoSize = (maxHeight - messages - 96.dp - if (asks) 52.dp else 0.dp).coerceAtMost(200.dp)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = edge, vertical = 8.dp),
+            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (asks) Text(
+                if (pork) "Does it contain pork?" else "What did you eat?", Modifier.padding(bottom = 20.dp).semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
             )
-            Row(Modifier.padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                val room = photos.size < MAX_PHOTOS
-                IconButton(pages::openCamera, enabled = room) { AppIcon(R.drawable.ic_photo_camera, "Take photo") }
-                IconButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = room) {
-                    AppIcon(R.drawable.ic_image, "Choose photos")
-                }
-                IconButton({ weighing = true }) { AppIcon(R.drawable.ic_weight, "Enter weight") }
-                Spacer(Modifier.weight(1f))
-                PrimaryButton(
-                    if (failure != null) "Try again" else if (date == today) "Add to today" else "Add to ${shortDate(date)}",
-                    model::analyze, enabled = ai.isReady && (photos.isNotEmpty() || note.isNotBlank()), compact = true,
+            val others = @Composable {
+                RoundButton(
+                    R.drawable.ic_image, "Choose photos", { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    enabled = room, size = 64.dp, iconSize = 28.dp,
                 )
+                RoundButton(R.drawable.ic_weight, "Enter weight", { weighing = true }, size = 64.dp, iconSize = 28.dp)
+            }
+            if (photoSize >= 88.dp) {
+                RoundButton(R.drawable.ic_photo_camera, "Take photo", pages::openCamera, enabled = room, size = photoSize, iconSize = photoSize * 0.42f, primary = true)
+                if (!pork || messages == 0.dp) Row(Modifier.padding(top = 16.dp).height(64.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) { if (!pork) others() }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                RoundButton(R.drawable.ic_photo_camera, "Take photo", pages::openCamera, enabled = room, size = 64.dp, iconSize = 28.dp, primary = true)
+                if (!pork) others()
+            }
+            if (messages > 0.dp) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!ai.isReady) EmptyNote("Connect your AI first", "Reading food needs an endpoint, a key and a model.", "Open AI Settings", pages::openAi)
+                errors.forEach { ErrorNote(it) }
             }
         }
     }
+    Surface(Modifier.fillMaxWidth().padding(12.dp), shape = RoundedCornerShape(30.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                if (photos.isNotEmpty()) PhotoRow(model, photos, if (tight) 56.dp else 84.dp, Modifier.padding(start = 8.dp, top = 8.dp), onRemove = model::removePhoto)
+                NoteField(
+                    note, model::setNote,
+                    if (photos.isEmpty()) if (pork) "Name or ingredients" else "2 boiled eggs and a banana"
+                    else if (pork) "Add a note, like \"it is halal\"" else "Add a note, like \"ate half of it\"",
+                )
+            }
+            RoundButton(
+                if (pork) R.drawable.ic_search else R.drawable.ic_add,
+                if (failure != null) "Try again" else if (pork) "Check" else if (date == today) "Add to today" else "Add to ${shortDate(date)}",
+                model::analyze, Modifier.padding(8.dp), enabled = ai.isReady && (photos.isNotEmpty() || note.isNotBlank()),
+                size = 44.dp, iconSize = 26.dp, primary = true,
+            )
+        }
+    }
     if (weighing) WeightSheet(model, data, date, today) { weighing = false }
+}
+
+/** One line that grows with the text, up to four. */
+@Composable
+private fun NoteField(text: String, onChange: (String) -> Unit, hint: String) {
+    val style = MaterialTheme.typography.bodyLarge
+    BasicTextField(
+        text, onChange, Modifier.fillMaxWidth(), textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface), maxLines = 4,
+    ) { field ->
+        Box(Modifier.heightIn(min = 60.dp).padding(start = 20.dp, end = 4.dp, top = 16.dp, bottom = 16.dp), contentAlignment = Alignment.CenterStart) {
+            if (text.isEmpty()) Text(hint, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            field()
+        }
+    }
 }
 
 @Composable
@@ -191,6 +236,49 @@ private fun ColumnScope.Reading(model: AppViewModel, state: Analysis.Running) {
         Muted("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}. You can leave this screen.")
     }
     SoftButton("Cancel", model::cancelAnalysis, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 20.dp))
+}
+
+@Composable
+private fun ColumnScope.Checked(model: AppViewModel, result: Analysis.Checked) {
+    val single = result.items.size == 1
+    TrackTitle(model)
+    Column(
+        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = edge, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        result.items.forEach { item ->
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (single && result.photo != null) Image(
+                        result.photo.asImageBitmap(), null, Modifier.size(84.dp).clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Crop,
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(item.name, style = MaterialTheme.typography.titleLarge)
+                        if (item.brand.isNotEmpty()) Muted(item.brand)
+                    }
+                }
+                val (color, icon) = when (item.verdict) {
+                    Pork.YES -> dietColors.bad.color to R.drawable.ic_pig
+                    Pork.LIKELY -> dietColors.warning.color to R.drawable.ic_pig
+                    Pork.NONE, Pork.HALAL -> dietColors.good.color to R.drawable.ic_check
+                    Pork.UNKNOWN -> MaterialTheme.colorScheme.surfaceContainerHighest to R.drawable.ic_info
+                }
+                Surface(
+                    Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = color,
+                    contentColor = if (item.verdict == Pork.UNKNOWN) MaterialTheme.colorScheme.onSurface else dietColors.good.ink,
+                ) {
+                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val size = if (single) 72.dp else 44.dp
+                        // The check mark has empty space on its left. Without it, it lines up with the words.
+                        AppIcon(icon, null, Modifier.offset(x = if (icon == R.drawable.ic_check) size * -0.16f else 0.dp).size(size))
+                        Text(item.verdict.label, style = if (single) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineLarge)
+                        if (item.reason.isNotEmpty()) Text(item.reason, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        }
+    }
+    PrimaryButton("Check another", model::resetAnalysis, Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 16.dp))
 }
 
 @Composable
