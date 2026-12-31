@@ -34,6 +34,8 @@ fun shortDate(date: LocalDate): String = date.format(shortDay)
 
 fun longDate(date: LocalDate): String = date.format(fullDate)
 
+fun dates(from: LocalDate, to: LocalDate): String = "${if (from.year == to.year) shortDate(from) else longDate(from)} to ${longDate(to)}"
+
 fun dayTitle(date: LocalDate, today: LocalDate): String = when (date) {
     today -> "Today"
     today.minusDays(1) -> "Yesterday"

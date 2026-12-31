@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,8 +55,10 @@ import io.github.peixotorms.appdiet.domain.Targets
 import io.github.peixotorms.appdiet.domain.Weight
 import io.github.peixotorms.appdiet.domain.WeightProgress
 import io.github.peixotorms.appdiet.domain.compare
+import io.github.peixotorms.appdiet.domain.goalStart
 import io.github.peixotorms.appdiet.domain.grade
 import io.github.peixotorms.appdiet.domain.nutrientSeries
+import io.github.peixotorms.appdiet.domain.weightOn
 import io.github.peixotorms.appdiet.domain.weightProgress
 import io.github.peixotorms.appdiet.domain.weightSeries
 import java.time.LocalDate
@@ -278,30 +281,48 @@ private fun TrendView(data: AppData, today: LocalDate, modifier: Modifier) = Col
     var metric by rememberSaveable { mutableStateOf(Metric.WEIGHT) }
     var range by rememberSaveable { mutableStateOf(Range.QUARTER) }
     val isWeight = metric == Metric.WEIGHT
-    val points = remember(data, metric, range, today) {
-        if (isWeight) data.weightSeries(range, today) else data.nutrientSeries(metric, range, today)
-    }
-    val first = if (isWeight) data.weights.firstOrNull()?.date else data.entries.firstOrNull()?.date
-    // Food is averaged per whole week or month, so the first one can start before the range does.
-    val start = minOf(range.start(today, first), points.firstOrNull()?.from ?: today)
-    val goal = metric.goal(data.targets)
+    val points = remember(data, metric, range, today) { if (isWeight) data.weightSeries(today) else data.nutrientSeries(metric, range, today) }
+    // Kept when the metric or the length changes, so the same days stay in view.
+    val moved = rememberSaveable { mutableFloatStateOf(0f) }
+    var picked by remember(points) { mutableStateOf<LocalDate?>(null) }
 
     Pills(Metric.entries, metric, Metric::label, { metric = it }, inset = edge)
     Column(Modifier.padding(start = edge, end = edge, top = 22.dp)) {
         if (points.isEmpty()) {
-            Muted(if (isWeight) "No weight logged in this period." else "No food logged in this period.", Modifier.padding(vertical = 48.dp))
+            Muted(if (isWeight) "No weight logged yet." else "No food logged yet.", Modifier.padding(vertical = 48.dp))
         } else {
+            val timeline = remember(points, range, today) {
+                val first = points.first().from
+                Timeline(today, ChronoUnit.DAYS.between(range.start(today, first), today) + 1, first, moved)
+            }
+            val days = timeline.days
+            val selected = picked?.takeIf { it in days }?.let { day ->
+                points.find { it.to == day } ?: if (isWeight) data.weightOn(day)?.let { Point(day, day, it) } else null
+            }
+            TrendReadout(metric, points, selected, days, data, today)
             TimeChart(
                 points = points,
                 kind = if (isWeight) ChartKind.LINE else ChartKind.CURVE,
-                start = start,
-                end = today,
-                goal = goal,
-                readout = { TrendReadout(metric, points, it, data) },
-                description = "${metric.label}, ${range.label}. Latest ${metricText(metric, points.last().value)} ${metric.unit}.",
+                timeline = timeline,
+                goal = metric.goal(data.targets),
+                selected = selected,
+                onPick = { picked = it },
+                description = "${metric.label}, ${range.label} up to ${longDate(days.endInclusive)}",
+                modifier = Modifier.padding(top = 16.dp),
+                everyDay = isWeight,
             )
         }
-        RangePicker(range, { range = it }, Modifier.padding(top = 14.dp))
+        RangePicker(
+            range,
+            {
+                if (it == range) {
+                    moved.floatValue = 0f
+                    picked = null
+                }
+                range = it
+            },
+            Modifier.padding(top = 14.dp),
+        )
         Comparisons(remember(data, metric, today) { data.compare(metric, today) }, metric)
     }
 }
@@ -313,32 +334,40 @@ private fun metricText(metric: Metric, value: Double) = if (metric == Metric.WEI
 fun RangePicker(range: Range, onChange: (Range) -> Unit, modifier: Modifier = Modifier) =
     Segmented(Range.entries, range, Range::short, onChange, modifier.fillMaxWidth(), Range::label)
 
+/** What the chart under it shows: the picked day, or else the last weight or the average of the [days] in view. */
 @Composable
-private fun TrendReadout(metric: Metric, points: List<Point>, selected: Point?, data: AppData) {
+private fun TrendReadout(metric: Metric, points: List<Point>, selected: Point?, days: ClosedRange<LocalDate>, data: AppData, today: LocalDate) {
     val isWeight = metric == Metric.WEIGHT
-    val value = selected?.value ?: if (isWeight) points.last().value else points.sumOf { it.value } / points.size
+    val current = days.endInclusive == today
+    val inView = points.filter { it.to in days }
+    val shown = selected ?: if (isWeight) points.lastOrNull { it.to <= days.endInclusive } else inView.lastOrNull()
+    val value = if (isWeight || selected != null) shown?.value else inView.map { it.value }.average().takeIf { inView.isNotEmpty() }
     val caption = when {
+        selected != null && selected !in points -> "${longDate(selected.to)}, between weigh-ins"
         selected != null && selected.from == selected.to -> longDate(selected.to)
-        selected != null -> "Daily average, ${shortDate(selected.from)} to ${longDate(selected.to)}"
-        isWeight -> "Latest, ${longDate(points.last().to)}"
-        else -> "Average on logged days"
+        selected != null -> "Average, ${dates(selected.from, selected.to)}"
+        shown == null -> "No food in this period"
+        isWeight -> (if (current) "Latest, " else if (shown.to !in days) "Last weigh-in, " else "") + longDate(shown.to)
+        current -> "Average on logged days"
+        else -> "Average, ${dates(days.start, days.endInclusive)}"
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
             Row {
-                Text(if (isWeight) oneDecimal(value) else grams(value), Modifier.alignByBaseline(), style = MaterialTheme.typography.displayMedium)
+                Text(if (value == null) "–" else if (isWeight) oneDecimal(value) else grams(value), Modifier.alignByBaseline(), style = MaterialTheme.typography.displayMedium)
                 Text(" ${metric.unit}", Modifier.alignByBaseline(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Muted(caption)
         }
         // The dotted line in the chart.
         metric.goal(data.targets)?.let { goal ->
-            val started = data.weights.firstOrNull()?.kg
+            // Weights from before the goal say nothing about the way there.
+            val started = data.goalStart?.takeIf { shown != null && shown.to >= it.date }?.kg
             Column(horizontalAlignment = Alignment.End) {
                 Text("${metricText(metric, goal)} ${metric.unit}", style = MaterialTheme.typography.titleLarge)
                 Muted(
                     if (metric == Metric.SUGAR || metric == Metric.SALT) "Limit"
-                    else if (isWeight && started != null && abs(goal - started) > 0.05)
+                    else if (isWeight && value != null && started != null && abs(goal - started) > 0.05)
                         "Goal, ${whole(((value - started) / (goal - started) * 100).coerceIn(0.0, 100.0))}% there"
                     else "Goal",
                 )

@@ -29,6 +29,7 @@ fun profileFrom(j: JSONObject) = Profile(
 
 fun Targets.toJson(): JSONObject = JSONObject().put("kcal", kcal).put("proteinPct", proteinPct).put("carbsPct", carbsPct)
     .put("fatPct", fatPct).put("sugar", sugar).put("salt", salt).putOpt("goalKg", goalKg)
+    .putOpt("goalDate", goalDate?.toString())
 
 fun targetsFrom(j: JSONObject) = Targets(
     kcal = j.getInt("kcal"),
@@ -38,6 +39,7 @@ fun targetsFrom(j: JSONObject) = Targets(
     sugar = j.getDouble("sugar"),
     salt = j.getDouble("salt"),
     goalKg = j.doubleOrNull("goalKg"),
+    goalDate = if (j.isNull("goalDate")) null else LocalDate.parse(j.getString("goalDate")),
 )
 
 fun Advice.toJson(): JSONObject = JSONObject().put("date", date.toString()).put("summary", summary).put(

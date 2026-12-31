@@ -129,7 +129,7 @@ fun habitScore(days: Collection<HabitDay>): HabitScore? {
 }
 
 fun AppData.habitScore(from: LocalDate, to: LocalDate): HabitScore? =
-    habitScore(habitDays.filterKeys { it in from..to }.values)
+    habitScore(generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.mapNotNull(habitDays::get).toList())
 
 /** An unhealthy food eaten in the period, and why it matters. */
 data class Offender(

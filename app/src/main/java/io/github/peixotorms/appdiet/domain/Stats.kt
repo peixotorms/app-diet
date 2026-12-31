@@ -52,23 +52,22 @@ enum class Metric(val label: String, val unit: String) {
 /** A value for the days [from]..[to]; a single day when they are the same. */
 data class Point(val from: LocalDate, val to: LocalDate, val value: Double)
 
-/** Daily averages of the logged days: one bar a day up to a month, then a week, then a month. */
+/** Averages of the logged days since the first one. The points are days on the short ranges, then weeks, then months. */
 fun AppData.nutrientSeries(metric: Metric, range: Range, today: LocalDate): List<Point> {
-    val start = range.start(today, entries.firstOrNull()?.date)
-    val span = ChronoUnit.DAYS.between(start, today) + 1
+    val first = entries.firstOrNull()?.date ?: return emptyList()
+    val span = range.days ?: (ChronoUnit.DAYS.between(first, today) + 1)
     val points = mutableListOf<Point>()
-    var from = start
-    if (span > 370) from = from.withDayOfMonth(1)
-    while (from <= today) {
-        val to = when {
-            span <= 31 -> from
-            span <= 370 -> from.plusDays(6)
-            else -> from.plusMonths(1).minusDays(1)
+    var to = today
+    while (to >= first) {
+        val from = when {
+            span <= 31 -> to
+            span <= 370 -> to.minusDays(6)
+            else -> to.withDayOfMonth(1)
         }
-        average(metric, from, to)?.let { points += Point(from, minOf(to, today), it) }
-        from = to.plusDays(1)
+        average(metric, from, to)?.let { points += Point(from, to, it) }
+        to = from.minusDays(1)
     }
-    return points
+    return points.reversed()
 }
 
 /** Average per logged day, or null when nothing was logged. */
@@ -83,10 +82,7 @@ fun AppData.average(metric: Metric, from: LocalDate, to: LocalDate): Double? {
     return if (days == 0) null else sum / days
 }
 
-fun AppData.weightSeries(range: Range, today: LocalDate): List<Point> {
-    val start = range.start(today, weights.firstOrNull()?.date)
-    return weights.filter { it.date in start..today }.map { Point(it.date, it.date, it.kg) }
-}
+fun AppData.weightSeries(today: LocalDate): List<Point> = weights.filter { it.date <= today }.map { Point(it.date, it.date, it.kg) }
 
 /** The weight on a day, drawn as a straight line between the weigh-ins around it. Null before the first one. */
 fun AppData.weightOn(date: LocalDate): Double? {
@@ -136,9 +132,16 @@ fun AppData.weightProgress(date: LocalDate): WeightProgress? {
     return WeightProgress(now, then, comparison(Metric.WEIGHT, "", then?.kg, now.kg).better)
 }
 
-/** Losing weight is progress unless the goal is above the starting weight. */
+/** What the way to the goal counts from: the weight on the day the goal was saved. Older goals have no day and count from the start in the profile. */
+val AppData.goalStart: Weight?
+    get() {
+        val day = targets.goalDate ?: profile?.startDate
+        return weights.lastOrNull { day != null && it.date <= day } ?: weights.firstOrNull()
+    }
+
+/** Losing weight is progress unless the goal is above the weight it started from. */
 val AppData.wantsToGain: Boolean
-    get() = targets.goalKg?.let { goal -> weights.firstOrNull()?.let { goal > it.kg } } ?: false
+    get() = targets.goalKg?.let { goal -> goalStart?.let { goal > it.kg } } ?: false
 
 private fun AppData.isBetter(metric: Metric, then: Double, now: Double): Boolean = when (metric) {
     Metric.WEIGHT -> if (wantsToGain) now > then else now < then
@@ -146,11 +149,10 @@ private fun AppData.isBetter(metric: Metric, then: Double, now: Double): Boolean
     else -> metric.goal(targets)!!.let { goal -> abs(now - goal) < abs(then - goal) }
 }
 
-/** Habit score over time. Each point looks back a week, or a month on the long ranges, so one day never decides it. */
+/** Habit score since the first scored day. Each point looks back a week, or a month on the long ranges, so one day never decides it. */
 fun AppData.habitSeries(range: Range, today: LocalDate): List<Point> {
     val first = habitDays.keys.minOrNull() ?: return emptyList()
-    val start = maxOf(range.start(today, first), first)
-    val span = ChronoUnit.DAYS.between(start, today) + 1
+    val span = range.days ?: (ChronoUnit.DAYS.between(first, today) + 1)
     val step = when {
         span <= 92 -> 1L
         span <= 370 -> 7L
@@ -159,7 +161,7 @@ fun AppData.habitSeries(range: Range, today: LocalDate): List<Point> {
     val window = if (step == 30L) 30L else 7L
     val points = mutableListOf<Point>()
     var day = today
-    while (day >= start) {
+    while (day >= first) {
         habitScore(day.minusDays(window - 1), day)?.let { points += Point(day.minusDays(window - 1), day, it.points.toDouble()) }
         day = day.minusDays(step)
     }

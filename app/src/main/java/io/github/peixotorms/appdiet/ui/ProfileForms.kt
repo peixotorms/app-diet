@@ -134,7 +134,8 @@ fun TargetPage(model: AppViewModel, data: AppData, today: LocalDate, pages: Page
     val total = protein + carbs + fat
     val sex = data.profile?.sex
     val entered = if (kcal != null && sugar != null && salt != null && goalValid && total == 100) {
-        Targets(kcal, protein, carbs, fat, sugar, salt, goal)
+        // A new goal starts counting today. Changing only the rest keeps its day.
+        Targets(kcal, protein, carbs, fat, sugar, salt, goal, if (goal == t.goalKg) t.goalDate else goal?.let { today })
     } else null
 
     FormPage("My Target", pages, entered != null && entered != data.savedTargets, { model.saveTargets(entered!!, pages::back) }) {

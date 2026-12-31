@@ -19,6 +19,7 @@ import io.github.peixotorms.appdiet.domain.bmiBands
 import io.github.peixotorms.appdiet.domain.bodyMetrics
 import io.github.peixotorms.appdiet.domain.bodyOn
 import io.github.peixotorms.appdiet.domain.compare
+import io.github.peixotorms.appdiet.domain.goalStart
 import io.github.peixotorms.appdiet.domain.habitScore
 import io.github.peixotorms.appdiet.domain.habitSeries
 import io.github.peixotorms.appdiet.domain.liking
@@ -27,10 +28,12 @@ import io.github.peixotorms.appdiet.domain.offenders
 import io.github.peixotorms.appdiet.domain.stepAmount
 import io.github.peixotorms.appdiet.domain.suggest
 import io.github.peixotorms.appdiet.domain.suggestedKcal
+import io.github.peixotorms.appdiet.domain.wantsToGain
 import io.github.peixotorms.appdiet.domain.weightOn
 import io.github.peixotorms.appdiet.domain.weightProgress
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -187,6 +190,25 @@ class DomainTest {
     }
 
     @Test
+    fun `the goal counts from the weight on the day it was saved`() {
+        val years = listOf(Weight(today.minusYears(6), 104.7), Weight(today.minusYears(2), 126.0), Weight(today.minusDays(9), 112.0), Weight(today, 111.0))
+        fun start(goalDaysAgo: Long?, weights: List<Weight> = years, profile: Profile? = null) =
+            data(weights = weights, targets = Targets(goalKg = 105.0, goalDate = goalDaysAgo?.let(today::minusDays)), profile = profile)
+        assertEquals(111.0, start(0).goalStart!!.kg, 0.0)
+        assertEquals(112.0, start(9).goalStart!!.kg, 0.0)
+        assertEquals(112.0, start(3).goalStart!!.kg, 0.0) // no weigh-in that day: the last one before it
+        assertEquals(104.7, start(3000).goalStart!!.kg, 0.0) // before the first one
+        assertNull(start(0, emptyList()).goalStart)
+        // The lighter weights from years ago do not turn losing into gaining.
+        assertFalse(start(0).wantsToGain)
+        assertTrue(start(3000).wantsToGain)
+        // A goal of an older version counts from the start in the profile.
+        val p = Profile("", Sex.MALE, LocalDate.of(1986, 12, 31), 180.0, today.minusDays(20), 113.5, Activity.SITTING)
+        assertEquals(113.5, start(null, profile = p).goalStart!!.kg, 0.0)
+        assertEquals(104.7, start(null).goalStart!!.kg, 0.0)
+    }
+
+    @Test
     fun `weight between weigh-ins is on a straight line`() {
         val d = data(weights = weights)
         assertEquals(85.0, d.weightOn(today.minusDays(30))!!, 1e-9)
@@ -216,8 +238,11 @@ class DomainTest {
     @Test
     fun `long ranges are grouped and average only logged days`() {
         val d = data((0L..800 step 2).map { ate("x", it, 80, 2000.0) })
-        assertEquals(4, d.nutrientSeries(Metric.CALORIES, Range.WEEK, today).size)
-        assertEquals(13, d.nutrientSeries(Metric.CALORIES, Range.QUARTER, today).size)
+        // Every range has all the days, so the chart can be moved back to the first one.
+        assertEquals(401, d.nutrientSeries(Metric.CALORIES, Range.WEEK, today).size)
+        val weeks = d.nutrientSeries(Metric.CALORIES, Range.QUARTER, today)
+        assertEquals(115, weeks.size)
+        assertTrue(weeks.zipWithNext().all { (a, b) -> a.to.plusDays(1) == b.from })
         val all = d.nutrientSeries(Metric.CALORIES, Range.ALL, today)
         assertEquals(27, all.size)
         assertTrue(all.all { it.value == 2000.0 })

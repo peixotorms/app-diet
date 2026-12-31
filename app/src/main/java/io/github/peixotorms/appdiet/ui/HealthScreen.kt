@@ -15,7 +15,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,6 +39,7 @@ import io.github.peixotorms.appdiet.domain.habitScore
 import io.github.peixotorms.appdiet.domain.habitSeries
 import io.github.peixotorms.appdiet.domain.offenders
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
 private val section = Modifier.padding(start = edge, end = edge, top = 32.dp)
@@ -44,13 +47,14 @@ private val section = Modifier.padding(start = edge, end = edge, top = 32.dp)
 @Composable
 fun HealthScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: Pages) {
     var range by rememberSaveable { mutableStateOf(Range.MONTH) }
+    val moved = rememberSaveable { mutableFloatStateOf(0f) }
     val from = range.start(today, data.entries.firstOrNull()?.date)
     val score = remember(data, from, today) { data.habitScore(from, today) }
     val offenders = remember(data, from, today) { data.offenders(from, today) }
     Column {
         ScreenTitle("Health") { IconButton(pages::openLegend) { AppIcon(R.drawable.ic_info, "What the letters mean") } }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
-            item { RangePicker(range, { range = it }, Modifier.padding(horizontal = edge)) }
+            item { RangePicker(range, { if (it == range) moved.floatValue = 0f; range = it }, Modifier.padding(horizontal = edge)) }
             if (score == null) {
                 item {
                     Column(Modifier.padding(edge)) {
@@ -60,7 +64,7 @@ fun HealthScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: Pa
                 return@LazyColumn
             }
             item { ScoreCard(score) }
-            item { HabitTrend(data, range, today) }
+            item { HabitTrend(data, range, moved, today) }
             item {
                 Column(section) {
                     SectionTitle("What you ate")
@@ -94,24 +98,31 @@ private fun ScoreCard(score: HabitScore) {
 private fun minus(points: Int) = if (points == 0) "0" else "−$points"
 
 @Composable
-private fun HabitTrend(data: AppData, range: Range, today: LocalDate) {
+private fun HabitTrend(data: AppData, range: Range, moved: MutableFloatState, today: LocalDate) {
     val points = remember(data, range, today) { data.habitSeries(range, today) }
+    var picked by remember(points) { mutableStateOf<LocalDate?>(null) }
     if (points.size < 2) return
+    val timeline = remember(points, range, today) {
+        val first = points.first().to
+        Timeline(today, ChronoUnit.DAYS.between(maxOf(range.start(today, first), first), today) + 1, first, moved)
+    }
+    val days = timeline.days
+    val selected = picked?.takeIf { it in days }?.let { day -> points.find { it.to == day } }
     Column(section) {
         SectionTitle("Over time")
+        val point = selected ?: points.lastOrNull { it.to <= days.endInclusive } ?: points.first()
+        Muted("${Grade.of(point.value.roundToInt())}, ${whole(point.value)} of 100, ${dates(point.from, point.to)}")
         TimeChart(
             points = points,
             kind = ChartKind.LINE,
-            start = points.first().to,
-            end = today,
+            timeline = timeline,
             goal = null,
+            selected = selected,
+            onPick = { picked = it },
+            description = "Habit score, ${range.label} up to ${longDate(days.endInclusive)}",
+            modifier = Modifier.padding(top = 16.dp),
             fixed = 0.0..100.0,
             grades = true,
-            readout = { selected ->
-                val point = selected ?: points.last()
-                Muted("${Grade.of(point.value.roundToInt())}, ${whole(point.value)} of 100, ${shortDate(point.from)} to ${longDate(point.to)}")
-            },
-            description = "Habit score over ${range.label}, now ${whole(points.last().value)} of 100",
         )
     }
 }

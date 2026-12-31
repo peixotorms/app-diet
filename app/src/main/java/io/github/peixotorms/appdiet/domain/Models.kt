@@ -97,6 +97,8 @@ data class Targets(
     val sugar: Double = 90.0,
     val salt: Double = 5.0,
     val goalKg: Double? = null,
+    /** The day this goal weight was saved. Null for goals of versions before 1.2.5. */
+    val goalDate: LocalDate? = null,
 ) {
     val protein get() = kcal * proteinPct / 100.0 / 4
     val carbs get() = kcal * carbsPct / 100.0 / 4

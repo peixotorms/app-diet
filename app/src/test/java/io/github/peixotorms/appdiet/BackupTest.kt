@@ -22,6 +22,7 @@ import io.github.peixotorms.appdiet.domain.Swap
 import io.github.peixotorms.appdiet.domain.Targets
 import io.github.peixotorms.appdiet.domain.Weight
 import java.time.LocalDate
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -39,7 +40,7 @@ class BackupTest {
     private val cola = Food(id = 9, name = "Cola", unit = "ml", per100 = Nutrients(kcal = 42.0), packageSize = 330.0)
     private val data = AppData(
         Profile("Zoë", Sex.FEMALE, LocalDate.of(1990, 2, 28), 165.5, today.minusYears(1), 80.25, Activity.LIGHT),
-        Targets(kcal = 1850, goalKg = 72.5), listOf(yoghurt, cola),
+        Targets(kcal = 1850, goalKg = 72.5, goalDate = today.minusDays(9)), listOf(yoghurt, cola),
         listOf(
             Entry(1, 4, yoghurt.name, "Açor", today.minusDays(1), 170.0, "g", yoghurt.per100 * 1.7, 86),
             Entry(2, null, "Deleted food", "", today, 33.3, "ml", Nutrients(kcal = 1.0 / 3), null),
@@ -60,6 +61,12 @@ class BackupTest {
         assertEquals(data.advice, backup.advice)
         assertEquals(ai, backup.ai)
         assertEquals(2, backup.days)
+    }
+
+    @Test
+    fun `a goal of an older version has no day`() {
+        val old = JSONObject(file).apply { getJSONObject("targets").remove("goalDate") }.toString()
+        assertEquals(data.savedTargets!!.copy(goalDate = null), parseBackup(old).targets)
     }
 
     @Test
