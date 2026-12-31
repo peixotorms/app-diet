@@ -176,7 +176,7 @@ private fun DaySummary(eaten: Nutrients, targets: Targets, weight: WeightProgres
             Figure("Eaten", "${whole(eaten.kcal)} kcal")
             Figure("Goal", "${whole(targets.kcal.toDouble())} kcal")
             if (weight != null) Column {
-                Figure("Progress", "${oneDecimal(weight.now.kg)} kg")
+                Figure("Weight", "${oneDecimal(weight.now.kg)} kg")
                 weight.then?.let { WeightChange(weight, it) }
             }
         }
@@ -198,14 +198,15 @@ private fun DaySummary(eaten: Nutrients, targets: Targets, weight: WeightProgres
 private fun WeightChange(weight: WeightProgress, then: Weight) {
     val change = weight.now.kg - then.kg
     val far = ChronoUnit.DAYS.between(then.date, weight.now.date) > 300
-    val since = if (far) longDate(then.date) else shortDate(then.date)
-    when (weight.better) {
-        null -> Muted("Same as $since")
-        else -> Text(
-            "${signed(change, "${oneDecimal(abs(change))} kg")} since $since", style = MaterialTheme.typography.bodyMedium,
-            color = if (weight.better) dietColors.goodText else dietColors.badText,
-        )
-    }
+    val before = if (far) longDate(then.date) else shortDate(then.date)
+    Text(
+        if (weight.better == null) "Same as $before" else "${signed(change, "${oneDecimal(abs(change))} kg")} vs $before", style = MaterialTheme.typography.bodySmall,
+        color = when (weight.better) {
+            null -> MaterialTheme.colorScheme.onSurfaceVariant
+            true -> dietColors.goodText
+            false -> dietColors.badText
+        },
+    )
 }
 
 @Composable

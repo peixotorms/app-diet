@@ -1,11 +1,13 @@
 package io.github.peixotorms.appdiet.ai
 
-import io.github.peixotorms.appdiet.domain.Advice
+import io.github.peixotorms.appdiet.domain.Alert
 import io.github.peixotorms.appdiet.domain.Concern
 import io.github.peixotorms.appdiet.domain.Food
 import io.github.peixotorms.appdiet.domain.Nutrients
 import io.github.peixotorms.appdiet.domain.NutritionSource
-import io.github.peixotorms.appdiet.domain.Swap
+import io.github.peixotorms.appdiet.domain.Replacement
+import io.github.peixotorms.appdiet.domain.Report
+import io.github.peixotorms.appdiet.domain.ReportBasis
 import io.github.peixotorms.appdiet.domain.Weight
 import io.github.peixotorms.appdiet.domain.bodyWeights
 import java.text.Normalizer
@@ -35,15 +37,15 @@ fun extractJson(text: String): JSONObject {
     }
 }
 
-/** [date] is the day to use for a body weight without a date. */
-fun parseFoodReply(text: String, date: LocalDate, today: LocalDate): FoodReply {
+/** [date] is the day to use for a body weight without a date. [known] are the foods the AI was told about. */
+fun parseFoodReply(text: String, date: LocalDate, today: LocalDate, known: Map<Long, Food> = emptyMap()): FoodReply {
     val json = extractJson(text)
     val skipped = json.optJSONArray("skipped")?.objects().orEmpty()
         .map { Skipped(it.text("what"), it.text("why")) }
         .filter { it.what.isNotEmpty() || it.why.isNotEmpty() }
         .toMutableList()
     val items = json.optJSONArray("items")?.objects().orEmpty().mapNotNull { item ->
-        parseItem(item) ?: run {
+        parseItem(item, known) ?: run {
             skipped += Skipped(item.text("name").ifEmpty { "One item" }, "The AI gave no usable nutrition values or amount for it.")
             null
         }
@@ -67,13 +69,15 @@ private fun parseWeight(json: JSONObject, date: LocalDate, today: LocalDate): We
     return if (day > today) null else Weight(day, (kg * 100).roundToInt() / 100.0)
 }
 
-private fun parseItem(json: JSONObject): FoundFood? {
-    val name = json.text("name").ifEmpty { return null }
+private fun parseItem(json: JSONObject, known: Map<Long, Food>): FoundFood? {
+    val existing = json.number("existing_id")?.toLong()?.let(known::get)
+    val name = json.text("name").ifEmpty { existing?.name ?: return null }
     val amount = json.number("amount")?.takeIf { it > 0 && it <= 10_000 } ?: return null
-    val per100 = json.optJSONObject("per_100")?.let(::parseNutrients) ?: return null
+    // The AI leaves the values of a known food to the app.
+    val read = json.optJSONObject("per_100")?.takeIf { it.length() > 0 }?.let(::parseNutrients)
+    val per100 = read ?: existing?.per100 ?: return null
     val concerns = json.optJSONArray("concerns")?.objects().orEmpty().mapNotNull { c ->
-        val level = Concern.Level.entries.find { it.name.equals(c.text("level"), ignoreCase = true) } ?: Concern.Level.MEDIUM
-        c.text("name").takeIf { it.isNotEmpty() }?.let { Concern(it, c.text("why"), level) }
+        c.text("name").takeIf { it.isNotEmpty() }?.let { Concern(it, c.text("why"), level(c)) }
     }
     return FoundFood(
         existingId = json.number("existing_id")?.toLong(),
@@ -82,20 +86,24 @@ private fun parseItem(json: JSONObject): FoundFood? {
             brand = json.text("brand"),
             barcode = json.text("barcode").filter(Char::isDigit),
             category = json.text("category").lowercase(),
-            unit = if (json.text("unit").lowercase() == "ml") "ml" else "g",
+            unit = json.text("unit").lowercase().let { if (it.isEmpty() && existing != null) existing.unit else if (it == "ml") "ml" else "g" },
             per100 = per100,
             serving = json.number("serving_size")?.takeIf { it > 0 },
             packageSize = json.number("package_size")?.takeIf { it > 0 },
+            piece = json.number("piece_weight")?.takeIf { it > 0 },
             ingredients = json.text("ingredients"),
             concerns = concerns,
             points = json.number("health_points")?.toInt()?.coerceIn(0, 100),
             reason = json.text("health_reason"),
-            source = if (json.text("nutrition_source").equals("label", ignoreCase = true)) NutritionSource.LABEL else NutritionSource.ESTIMATE,
+            source = if (read != null && json.text("nutrition_source").equals("label", ignoreCase = true)) NutritionSource.LABEL else NutritionSource.ESTIMATE,
         ),
         amount = amount,
         amountNote = json.text("amount_note"),
     )
 }
+
+private fun level(json: JSONObject) =
+    Concern.Level.entries.find { it.name.equals(json.text("level"), ignoreCase = true) } ?: Concern.Level.MEDIUM
 
 /** Null when the values cannot be true for any food. */
 private fun parseNutrients(json: JSONObject): Nutrients? {
@@ -121,12 +129,51 @@ private fun parseNutrients(json: JSONObject): Nutrients? {
     )
 }
 
-fun parseAdvice(text: String, date: LocalDate): Advice {
+/** The ingredients of [food] with what they do. Those the AI forgot keep their short reason, so that they are not asked about again. */
+fun parseExplanation(text: String, food: Food): List<Concern> {
+    val explained = extractJson(text).optJSONArray("ingredients")?.objects().orEmpty().mapNotNull { c ->
+        val name = c.text("name")
+        val saved = food.concerns.find { sameIngredient(it.name, name) }
+        Concern(name, saved?.why.orEmpty(), level(c), c.text("effect")).takeIf { name.isNotEmpty() && it.effect.isNotEmpty() }
+    }
+    if (explained.isEmpty()) throw AiException("The AI did not explain the ingredients. Try again.")
+    val forgotten = food.concerns.filter { saved -> saved.why.isNotEmpty() && explained.none { sameIngredient(it.name, saved.name) } }
+    return explained + forgotten.map { it.copy(effect = it.why) }
+}
+
+/** "Aspartame" and "Aspartame (E951)" are the same. */
+private fun sameIngredient(a: String, b: String): Boolean {
+    val (x, y) = plain(a) to plain(b)
+    return x.isNotEmpty() && y.isNotEmpty() && (x in y || y in x)
+}
+
+/** Logged days from which an ingredient has to come back on more than [RARE] days to be worth an alert. */
+private const val DAYS_TO_JUDGE = 10
+private const val RARE = 2
+
+/** Everything that can be counted comes from [basis]. What the AI says about a food that was not eaten is dropped. */
+fun parseReport(text: String, basis: ReportBasis): Report {
     val json = extractJson(text)
-    val swaps = json.optJSONArray("changes")?.objects().orEmpty()
-        .map { Swap(it.text("food"), it.text("problem"), it.text("replace_with"), it.text("how")) }
-        .filter { it.food.isNotEmpty() && it.replaceWith.isNotEmpty() }
-    return Advice(date, json.text("summary"), swaps)
+    fun eaten(number: Double?) = number?.toInt()?.let { basis.foods.getOrNull(it - 1) }
+    val replacements = json.optJSONArray("changes")?.objects().orEmpty().mapNotNull { c ->
+        val food = eaten(c.number("food")) ?: return@mapNotNull null
+        Replacement(
+            food.fullName, food.points, food.dates.size, food.amount, food.unit, c.text("reason").equals("goal", ignoreCase = true),
+            c.text("problem"), c.text("replace_with").replaceFirstChar(Char::uppercase), c.text("how"),
+        ).takeIf { it.replaceWith.isNotEmpty() }
+    }
+    val alerts = json.optJSONArray("ingredients")?.objects().orEmpty().mapNotNull { a ->
+        val numbers = a.optJSONArray("foods") ?: return@mapNotNull null
+        val foods = (0 until numbers.length()).mapNotNull { eaten(numbers.optDouble(it).takeIf(Double::isFinite)) }.distinct()
+        val days = foods.flatMap { it.dates }.distinct().size
+        Alert(a.text("name"), level(a), days, foods.map { it.name }.distinct(), a.text("effect"))
+            .takeIf { it.name.isNotEmpty() && foods.isNotEmpty() && (days > RARE || basis.score.loggedDays < DAYS_TO_JUDGE) }
+    }
+    val summary = json.text("summary").ifEmpty { throw AiException("The AI's answer could not be read. Try again.") }
+    return Report(
+        basis.to, basis.score.points, basis.score.loggedDays, basis.isFull, basis.change, basis.months,
+        basis.score.unhealthyShare, summary, json.text("processed"), replacements, alerts,
+    )
 }
 
 fun JSONObject.text(key: String): String = if (isNull(key)) "" else optString(key).trim()
@@ -168,6 +215,8 @@ fun merge(saved: Food, seen: Food): Merge {
         category = saved.category.ifEmpty { seen.category },
         serving = saved.serving ?: seen.serving,
         packageSize = saved.packageSize ?: seen.packageSize,
+        // Only given when the note or the label says it, so the newest is right.
+        piece = seen.piece ?: saved.piece,
     )
     if (seen.source == NutritionSource.LABEL) {
         nutrientLabels.forEach { (label, unit, get) ->

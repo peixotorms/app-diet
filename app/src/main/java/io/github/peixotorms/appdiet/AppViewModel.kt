@@ -9,10 +9,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.peixotorms.appdiet.ai.AiException
 import io.github.peixotorms.appdiet.ai.AiSettings
-import io.github.peixotorms.appdiet.ai.adviceInstructions
-import io.github.peixotorms.appdiet.ai.adviceRequest
 import io.github.peixotorms.appdiet.ai.askAi
-import io.github.peixotorms.appdiet.ai.parseAdvice
+import io.github.peixotorms.appdiet.ai.explainInstructions
+import io.github.peixotorms.appdiet.ai.explainRequest
+import io.github.peixotorms.appdiet.ai.parseExplanation
+import io.github.peixotorms.appdiet.ai.parseReport
+import io.github.peixotorms.appdiet.ai.reportInstructions
+import io.github.peixotorms.appdiet.ai.reportRequest
 import io.github.peixotorms.appdiet.data.Backup
 import io.github.peixotorms.appdiet.data.BackupException
 import io.github.peixotorms.appdiet.data.Database
@@ -26,8 +29,7 @@ import io.github.peixotorms.appdiet.domain.Food
 import io.github.peixotorms.appdiet.domain.Profile
 import io.github.peixotorms.appdiet.domain.Targets
 import io.github.peixotorms.appdiet.domain.Weight
-import io.github.peixotorms.appdiet.domain.habitScore
-import io.github.peixotorms.appdiet.domain.offenders
+import io.github.peixotorms.appdiet.domain.reportBasis
 import io.github.peixotorms.appdiet.ui.plural
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -68,7 +70,8 @@ class AppViewModel(application: Application, private val saved: SavedStateHandle
     val pork: StateFlow<Boolean> = saved.getStateFlow("pork", false)
     val photoError = MutableStateFlow<String?>(null)
 
-    val advice = MutableStateFlow<Ask>(Ask.Idle)
+    val report = MutableStateFlow<Ask>(Ask.Idle)
+    private val explanations = mutableMapOf<Long, MutableStateFlow<Ask>>()
     val connection = MutableStateFlow<Ask>(Ask.Idle)
     val notice = MutableStateFlow<Notice?>(null)
 
@@ -234,13 +237,25 @@ class AppViewModel(application: Application, private val saved: SavedStateHandle
         else throw AiException("The model answered, but it does not seem to see photos. It said: ${answer.trim().take(120)}")
     }
 
-    fun askForAdvice() = ask(advice) {
-        val today = LocalDate.now()
+    fun makeReport() = ask(report) {
         val data = checkNotNull(data.value)
-        val from = today.minusDays(29)
-        val score = data.habitScore(from, today) ?: throw AiException("Log some food first.")
-        val answer = askAi(ai.value, adviceInstructions, adviceRequest(data, score, data.offenders(from, today), today))
-        repository.write { saveAdvice(parseAdvice(answer, today)) }
+        val basis = data.reportBasis(LocalDate.now()) ?: throw AiException("Nothing with a health score was eaten in the last 30 days. Log some food first.")
+        val answer = askAi(ai.value, reportInstructions, reportRequest(data, basis))
+        repository.write { saveReport(parseReport(answer, basis)) }
+        ""
+    }
+
+    /** How explaining the ingredients of a food is going. */
+    fun explanation(foodId: Long): StateFlow<Ask> = explanations.getOrPut(foodId) { MutableStateFlow(Ask.Idle) }
+
+    /** Asks what the harmful ingredients of a food do to health. The answer is saved with the food. */
+    fun explain(food: Food) = ask(explanations.getOrPut(food.id) { MutableStateFlow(Ask.Idle) }) {
+        val answer = askAi(ai.value, explainInstructions, explainRequest(food, data.value?.usage?.get(food.id)?.typicalAmount))
+        val concerns = parseExplanation(answer, food)
+        repository.write {
+            // It may have been changed or deleted while the AI was writing.
+            foods().find { it.id == food.id }?.let { saveFood(it.copy(concerns = concerns)) }
+        }
         ""
     }
 

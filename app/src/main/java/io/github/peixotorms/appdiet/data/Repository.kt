@@ -16,8 +16,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** What happened to one food of an AI answer. */
-data class Logged(val entryId: Long, val isNew: Boolean, val changes: List<Change>, val amount: Double, val amountNote: String)
+/** What happened to one food of an AI answer. [piece] is the weight of one piece, when it was not saved before. */
+data class Logged(
+    val entryId: Long, val isNew: Boolean, val changes: List<Change>, val piece: Double?, val unit: String, val amount: Double, val amountNote: String,
+)
 
 /** A body weight from the note, and what that day said [before]. */
 data class LoggedWeight(val date: LocalDate, val before: Double?)
@@ -61,6 +63,8 @@ class Repository(private val db: Database) {
                     entryId = saveEntry(newEntry(stored, date, found.amount)),
                     isNew = saved == null,
                     changes = merge?.changes.orEmpty(),
+                    piece = stored.piece.takeIf { it != saved?.piece },
+                    unit = stored.unit,
                     amount = found.amount,
                     amountNote = found.amountNote,
                 )

@@ -3,13 +3,13 @@ package io.github.peixotorms.appdiet.data
 import io.github.peixotorms.appdiet.ai.AiSettings
 import io.github.peixotorms.appdiet.ai.ApiFormat
 import io.github.peixotorms.appdiet.ai.foodKey
-import io.github.peixotorms.appdiet.domain.Advice
 import io.github.peixotorms.appdiet.domain.AppData
 import io.github.peixotorms.appdiet.domain.Entry
 import io.github.peixotorms.appdiet.domain.Food
 import io.github.peixotorms.appdiet.domain.Nutrients
 import io.github.peixotorms.appdiet.domain.NutritionSource
 import io.github.peixotorms.appdiet.domain.Profile
+import io.github.peixotorms.appdiet.domain.Report
 import io.github.peixotorms.appdiet.domain.Targets
 import io.github.peixotorms.appdiet.domain.Weight
 import io.github.peixotorms.appdiet.domain.bodyWeights
@@ -33,7 +33,7 @@ data class Backup(
     val targets: Targets?,
     /** The key is empty unless the user asked to have it in the file. */
     val ai: AiSettings?,
-    val advice: Advice?,
+    val report: Report?,
     val foods: List<Food>,
     val entries: List<Entry>,
     val weights: List<Weight>,
@@ -42,7 +42,7 @@ data class Backup(
 }
 
 fun backupOf(data: AppData, ai: AiSettings, withKey: Boolean, today: LocalDate) = Backup(
-    today, data.profile, data.savedTargets, if (withKey) ai else ai.copy(apiKey = ""), data.advice, data.foods, data.entries, data.loggedWeights,
+    today, data.profile, data.savedTargets, if (withKey) ai else ai.copy(apiKey = ""), data.report, data.foods, data.entries, data.loggedWeights,
 )
 
 fun Backup.toJson(): String = JSONObject()
@@ -50,7 +50,7 @@ fun Backup.toJson(): String = JSONObject()
     .putOpt("profile", profile?.toJson())
     .putOpt("targets", targets?.toJson())
     .putOpt("ai", ai?.toJson())
-    .putOpt("advice", advice?.toJson())
+    .putOpt("report", report?.toJson())
     .put("foods", JSONArray(foods.map { it.toJson() }))
     .put("entries", JSONArray(entries.map { it.toJson() }))
     .put("weights", JSONArray(weights.map { JSONObject().put("date", it.date.toString()).put("kg", it.kg) }))
@@ -71,7 +71,7 @@ fun parseBackup(text: String): Backup {
             profile = json.optJSONObject("profile")?.let(::profileFrom)?.also(::check),
             targets = json.optJSONObject("targets")?.let(::targetsFrom)?.also(::check),
             ai = json.optJSONObject("ai")?.let(::aiFrom),
-            advice = json.optJSONObject("advice")?.let(::adviceFrom),
+            report = json.optJSONObject("report")?.let(::reportFrom),
             foods = json.getJSONArray("foods").map("food", ::foodFrom),
             entries = json.getJSONArray("entries").map("entry", ::entryFrom),
             weights = json.getJSONArray("weights").map("weight") { Weight(LocalDate.parse(it.getString("date")), it.getDouble("kg")).also(::check) },
@@ -126,7 +126,7 @@ private fun nutrientsFrom(j: JSONObject): Nutrients {
 private fun Food.toJson() = JSONObject().put("id", id).put("name", name).put("brand", brand).put("barcode", barcode)
     .put("category", category).put("unit", unit).put("per100", per100.toJson()).putOpt("serving", serving).putOpt("packageSize", packageSize)
     .put("ingredients", ingredients).put("concerns", concernsJson(concerns)).putOpt("points", points).put("reason", reason)
-    .put("source", source.name).put("rating", rating)
+    .put("source", source.name).putOpt("piece", piece).put("rating", rating)
 
 private fun foodFrom(j: JSONObject) = Food(
     id = j.getLong("id"),
@@ -143,6 +143,8 @@ private fun foodFrom(j: JSONObject) = Food(
     points = points(j),
     reason = j.getString("reason"),
     source = NutritionSource.valueOf(j.getString("source")),
+    // Missing in backups of versions before 1.4.0.
+    piece = j.doubleOrNull("piece")?.also(::positive),
     rating = j.getInt("rating").also { require(it in -1..1) { "rating is $it" } },
 )
 

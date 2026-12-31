@@ -5,22 +5,28 @@ import io.github.peixotorms.appdiet.ai.AiSettings
 import io.github.peixotorms.appdiet.ai.ApiFormat
 import io.github.peixotorms.appdiet.ai.Pork
 import io.github.peixotorms.appdiet.ai.findExisting
+import io.github.peixotorms.appdiet.ai.foodRequest
 import io.github.peixotorms.appdiet.ai.formatValue
 import io.github.peixotorms.appdiet.ai.httpError
 import io.github.peixotorms.appdiet.ai.merge
-import io.github.peixotorms.appdiet.ai.parseAdvice
-import io.github.peixotorms.appdiet.ai.foodRequest
+import io.github.peixotorms.appdiet.ai.parseExplanation
 import io.github.peixotorms.appdiet.ai.parseFoodReply
 import io.github.peixotorms.appdiet.ai.parsePorkReply
+import io.github.peixotorms.appdiet.ai.parseReport
 import io.github.peixotorms.appdiet.ai.porkRequest
 import io.github.peixotorms.appdiet.ai.replyText
+import io.github.peixotorms.appdiet.ai.reportRequest
 import io.github.peixotorms.appdiet.ai.requestBody
 import io.github.peixotorms.appdiet.domain.AppData
 import io.github.peixotorms.appdiet.domain.Concern
+import io.github.peixotorms.appdiet.domain.Entry
 import io.github.peixotorms.appdiet.domain.Food
 import io.github.peixotorms.appdiet.domain.Nutrients
 import io.github.peixotorms.appdiet.domain.NutritionSource
+import io.github.peixotorms.appdiet.domain.Trend
 import io.github.peixotorms.appdiet.domain.Weight
+import io.github.peixotorms.appdiet.domain.reportBasis
+import io.github.peixotorms.appdiet.domain.trendOf
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -200,10 +206,108 @@ class AiTest {
         assertEquals("Health score", merge.changes.single().label)
     }
 
+    // Known foods
+
+    private val brownie = Food(
+        id = 3, name = "Brownie squares", brand = "Bakery", per100 = Nutrients(kcal = 450.0, fat = 24.0, carbs = 52.0, protein = 6.0), packageSize = 240.0,
+        ingredients = "sugar, flour", points = 30, source = NutritionSource.LABEL, piece = 15.0,
+    )
+
     @Test
-    fun `advice without a replacement is dropped`() {
-        val advice = parseAdvice("""{"summary":"ok","changes":[{"food":"Cola","replace_with":"Water"},{"food":"Chips"}]}""", LocalDate.EPOCH)
-        assertEquals(listOf("Cola"), advice.swaps.map { it.food })
+    fun `the request has the saved weights of a food`() {
+        val eaten = Entry(1, 3, "", "", today.minusDays(1), 45.0, "g", brownie.per100, 30)
+        val text = foodRequest(AppData(null, null, listOf(brownie), listOf(eaten), emptyList(), null), "", 1, today, today)
+        assertTrue(text, text.contains("3 | Brownie squares | Bakery | g | 45 g | 2026-12-29 | one piece = 15 g; whole package = 240 g\n"))
+    }
+
+    @Test
+    fun `a known food needs no values from the AI`() {
+        val text = """{"items":[{"existing_id":3,"amount":30,"amount_note":"2 pieces of 15 g"}]}"""
+        val found = parseFoodReply(text, today, today, mapOf(3L to brownie)).items.single()
+        assertEquals(30.0, found.amount, 0.0)
+        assertEquals(brownie, merge(brownie, found.food).food)
+        // Without the food on the phone there is nothing to fall back on.
+        assertTrue(parse(text).items.isEmpty())
+    }
+
+    @Test
+    fun `the weight of a piece is saved, corrected and never lost`() {
+        fun seen(piece: String) = parse(item("""{"kcal":450,"fat":24,"carbs":52,"protein":6}""", ""","piece_weight":$piece""")).items.single().food
+        assertEquals(15.0, merge(brownie.copy(piece = null), seen("15")).food.piece!!, 0.0)
+        assertEquals(20.0, merge(brownie, seen("20")).food.piece!!, 0.0)
+        assertEquals(15.0, merge(brownie, seen("null")).food.piece!!, 0.0)
+        assertNull(seen("0").piece)
+    }
+
+    // Ingredients
+
+    @Test
+    fun `ingredients get their explanation and none is asked about twice`() {
+        val cola = brownie.copy(concerns = listOf(Concern("Aspartame", "sweetener", Concern.Level.HIGH), Concern("Colour E150d", "colour", Concern.Level.LOW)))
+        val all = parseExplanation("""{"ingredients":[{"name":"Aspartame (E951)","level":"medium","effect":"A sweetener."},{"name":"Phosphoric acid","level":"low"}]}""", cola)
+        assertEquals(listOf("Aspartame (E951)" to "A sweetener.", "Colour E150d" to "colour"), all.map { it.name to it.effect })
+        assertEquals("sweetener", all[0].why)
+        assertThrows(AiException::class.java) { parseExplanation("""{"ingredients":[]}""", cola) }
+    }
+
+    // Report
+
+    private fun reportData(days: Long, every: Long = 1): AppData {
+        val cola = Food(id = 1, name = "Zero cola", unit = "ml", per100 = Nutrients(kcal = 0.3), ingredients = "water, aspartame", points = 22)
+        val rice = Food(id = 2, name = "Rice", per100 = Nutrients(kcal = 130.0, carbs = 28.0), points = 88)
+        val entries = (0 until days).flatMap { ago ->
+            listOfNotNull(
+                Entry(0, 2, "Rice", "", today.minusDays(ago), 600.0, "g", rice.per100 * 6.0, 88),
+                Entry(0, 1, "Zero cola", "", today.minusDays(ago), 1000.0, "ml", cola.per100 * 10.0, 22).takeIf { ago % every == 0L },
+            )
+        }
+        return AppData(null, null, listOf(cola, rice), entries.sortedBy { it.date }, emptyList(), null)
+    }
+
+    private val answer = """{"summary":"ok","processed":"fine","changes":[{"food":2,"reason":"health","replace_with":"Water"},{"food":9,"replace_with":"Tea"},{"food":1}],
+        "ingredients":[{"name":"Aspartame","foods":[2],"level":"high","effect":"x"},{"name":"Invented","foods":[7],"level":"high","effect":"x"}]}"""
+
+    @Test
+    fun `the numbers of a report are counted by the app`() {
+        val basis = reportData(30).reportBasis(today)!!
+        assertEquals(listOf("Rice", "Zero cola"), basis.foods.map { it.name })
+        val report = parseReport(answer, basis)
+        assertTrue(report.isFull)
+        // Foods and ingredients that were not eaten are dropped.
+        assertEquals(listOf("Zero cola"), report.replacements.map { it.food })
+        assertEquals(30_000.0, report.replacements.single().amount, 0.0)
+        assertEquals("Aspartame" to 30, report.alerts.single().let { it.name to it.days })
+        val text = reportRequest(reportData(30), basis)
+        assertTrue(text, text.contains("2 | Zero cola | 22 E | 30 | 30000 ml |") && text.contains("| water, aspartame\n") && text.contains("on 30 of 30 days, which is enough"))
+    }
+
+    @Test
+    fun `an ingredient eaten once or twice a month is no alert`() {
+        assertTrue(parseReport(answer, reportData(30, every = 20).reportBasis(today)!!).alerts.isEmpty())
+        assertEquals(1, parseReport(answer, reportData(30, every = 12).reportBasis(today)!!).alerts.size)
+    }
+
+    @Test
+    fun `a few days are not enough for a full report`() {
+        val data = reportData(3)
+        val basis = data.reportBasis(today)!!
+        assertFalse(basis.isFull)
+        assertNull(basis.change)
+        assertTrue(reportRequest(data, basis).contains("on 3 of 30 days, which is NOT ENOUGH"))
+        assertEquals(1, parseReport(answer, basis).alerts.size)
+        assertNull(AppData(null, null, emptyList(), emptyList(), emptyList(), null).reportBasis(today))
+    }
+
+    @Test
+    fun `six months show whether eating got better`() {
+        val good = reportData(170)
+        // Cola every day until a month ago, none since.
+        val better = AppData(null, null, good.foods, good.entries.filter { it.foodId == 2L || it.date <= today.minusDays(30) }, emptyList(), null).reportBasis(today)!!
+        assertEquals(6, better.months.size)
+        assertEquals(Trend.BETTER, trendOf(better.change!!))
+        val worse = AppData(null, null, good.foods, good.entries.filter { it.foodId == 2L || it.date > today.minusDays(30) }, emptyList(), null).reportBasis(today)!!
+        assertEquals(Trend.WORSE, trendOf(worse.change!!))
+        assertEquals(Trend.STEADY, trendOf(good.reportBasis(today)!!.change!!))
     }
 
     private fun pork(fields: String) = parsePorkReply("""{"items":[{"name":"X",$fields}]}""").single()

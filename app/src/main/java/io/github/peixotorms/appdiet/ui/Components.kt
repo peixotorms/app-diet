@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -45,7 +46,10 @@ import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerFormatter
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -59,7 +63,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +109,7 @@ import io.github.peixotorms.appdiet.domain.bandOf
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -195,6 +199,13 @@ fun ErrorNote(text: String, modifier: Modifier = Modifier) = Surface(
     contentColor = MaterialTheme.colorScheme.onErrorContainer,
     shape = MaterialTheme.shapes.medium,
 ) { Text(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium) }
+
+/** Says that the AI is busy with something. */
+@Composable
+fun Working(text: String, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    CircularProgressIndicator(Modifier.padding(end = 12.dp).size(18.dp), strokeWidth = 2.dp)
+    Muted(text)
+}
 
 /** Shown where there is nothing yet, with the way to change that. */
 @Composable
@@ -423,15 +434,19 @@ fun DateField(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DateDialog(date: LocalDate, max: LocalDate, onDismiss: () -> Unit, typed: Boolean = false, onPick: (LocalDate) -> Unit) {
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = if (typed) null else date.toEpochDay() * DAY_MILLIS,
-        initialDisplayMode = if (typed) DisplayMode.Input else DisplayMode.Picker,
-        yearRange = 1900..max.year,
-        selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= max.toEpochDay() * DAY_MILLIS
-            override fun isSelectableYear(year: Int) = year <= max.year
-        },
-    )
+    // Day first, whatever the language of the phone.
+    val state = remember {
+        DatePickerState(
+            locale = Locale.UK,
+            initialSelectedDateMillis = if (typed) null else date.toEpochDay() * DAY_MILLIS,
+            initialDisplayMode = if (typed) DisplayMode.Input else DisplayMode.Picker,
+            yearRange = 1900..max.year,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= max.toEpochDay() * DAY_MILLIS
+                override fun isSelectableYear(year: Int) = year <= max.year
+            },
+        )
+    }
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -441,10 +456,17 @@ fun DateDialog(date: LocalDate, max: LocalDate, onDismiss: () -> Unit, typed: Bo
             ) { Text("Choose") }
         },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    ) { DatePicker(state) }
+    ) { DatePicker(state, dateFormatter = dayFirst) }
 }
 
 private const val DAY_MILLIS = 86_400_000L
+
+@OptIn(ExperimentalMaterial3Api::class)
+private val dayFirst = DatePickerDefaults.dateFormatter().let { standard ->
+    object : DatePickerFormatter by standard {
+        override fun formatDate(dateMillis: Long?, locale: Locale, forContentDescription: Boolean) = standard.formatDate(dateMillis, Locale.UK, forContentDescription)
+    }
+}
 
 @Composable
 fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
@@ -459,12 +481,24 @@ fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
+fun Sheet(
+    title: String, onDismiss: () -> Unit,
+    /** Shows an arrow before the title. */
+    onBack: (() -> Unit)? = null,
+    action: @Composable () -> Unit = {},
+    /** Off when the content is a list that scrolls by itself. */
+    scrolls: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) = ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
 ) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(start = edge, end = edge, bottom = 24.dp)) {
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+    Column((if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = edge, end = edge, bottom = 24.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) IconButton(onBack, Modifier.offset(x = (-12).dp)) { AppIcon(R.drawable.ic_arrow_back, "Back") }
+            Text(title, Modifier.weight(1f).offset(x = if (onBack != null) (-8).dp else 0.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            action()
+        }
         content()
     }
 }

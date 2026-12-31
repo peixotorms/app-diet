@@ -80,7 +80,7 @@ class FoodAnalyzer(private val app: App) {
             text = foodRequest(data, note, photos.size, date, today),
             images = photos.map(app.photos::dataUrl),
         )
-        val reply = parseFoodReply(answer, date, today)
+        val reply = parseFoodReply(answer, date, today, data.foodsById)
         if (reply.items.isEmpty() && reply.weights.isEmpty()) {
             val why = reply.skipped.joinToString("\n") { listOf(it.what, it.why).filter(String::isNotEmpty).joinToString(": ") }
             throw AiException(why.ifEmpty { "The AI found no food it could log. Add a clearer photo, or describe it in the note." })

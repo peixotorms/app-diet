@@ -29,11 +29,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.peixotorms.appdiet.AppViewModel
 import io.github.peixotorms.appdiet.Ask
 import io.github.peixotorms.appdiet.R
-import io.github.peixotorms.appdiet.domain.Advice
 import io.github.peixotorms.appdiet.domain.AppData
 import io.github.peixotorms.appdiet.domain.Grade
 import io.github.peixotorms.appdiet.domain.HabitScore
 import io.github.peixotorms.appdiet.domain.Offender
+import io.github.peixotorms.appdiet.domain.REPORT_DAYS
 import io.github.peixotorms.appdiet.domain.Range
 import io.github.peixotorms.appdiet.domain.habitScore
 import io.github.peixotorms.appdiet.domain.habitSeries
@@ -72,7 +72,7 @@ fun HealthScreen(model: AppViewModel, data: AppData, today: LocalDate, pages: Pa
                 }
             }
             item { Offenders(offenders, pages) }
-            item { Swaps(model, data, pages::openAi) }
+            item { Recommendations(model, data, today, pages) }
         }
     }
 }
@@ -145,39 +145,29 @@ private fun Offenders(offenders: List<Offender>, pages: Pages) = Column(Modifier
 }
 
 @Composable
-private fun Swaps(model: AppViewModel, data: AppData, openSettings: () -> Unit) = Column(section) {
-    val state by model.advice.collectAsStateWithLifecycle()
+private fun Recommendations(model: AppViewModel, data: AppData, today: LocalDate, pages: Pages) = Column(section) {
     val ai by model.ai.collectAsStateWithLifecycle()
-    val advice = data.advice
-    val running = state is Ask.Running
-    SectionTitle("Healthier swaps")
-    if (advice == null) Muted("The AI looks at your last 30 days and suggests replacements for the unhealthy foods you eat most.", Modifier.padding(top = 4.dp))
-    else AdviceText(advice)
-    (state as? Ask.Failed)?.let { ErrorNote(it.message, Modifier.padding(top = 12.dp)) }
-    val text = when {
-        running -> "Thinking about your habits"
-        !ai.isReady -> "Connect your AI first"
-        advice == null -> "Suggest swaps"
-        else -> "Suggest again"
-    }
-    val ask = { if (ai.isReady) model.askForAdvice() else openSettings() }
-    val place = Modifier.fillMaxWidth().padding(top = 16.dp)
-    if (advice == null) PrimaryButton(text, ask, place, enabled = !running, busy = running)
-    else SoftButton(text, ask, place, enabled = !running, busy = running)
-}
-
-@Composable
-private fun AdviceText(advice: Advice) {
-    Muted("From ${longDate(advice.date)}")
-    Text(advice.summary, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyLarge)
-    advice.swaps.forEach { swap ->
-        Panel(Modifier.padding(top = 12.dp)) {
-            Muted("Instead of ${swap.food}")
-            Text(swap.replaceWith, style = MaterialTheme.typography.titleLarge)
-            if (swap.how.isNotEmpty()) Text(swap.how, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
-            if (swap.problem.isNotEmpty()) Muted(swap.problem, Modifier.padding(top = 6.dp))
-        }
-    }
+    val state by model.report.collectAsStateWithLifecycle()
+    val last = data.report
+    PrimaryButton(
+        if (ai.isReady || last != null) "Recommendations" else "Connect your AI first",
+        {
+            if (ai.isReady || last != null) {
+                // One report covers a month. A new one can always be made on its page.
+                if (ai.isReady && (last == null || last.date <= today.minusDays(REPORT_DAYS))) model.makeReport()
+                pages.openReport()
+            } else pages.openAi()
+        },
+        Modifier.fillMaxWidth(),
+    )
+    Muted(
+        when {
+            state is Ask.Running -> "The AI is writing your report."
+            last != null -> "Your last report is from ${longDate(last.date)}."
+            else -> "The AI looks at your last 30 days: what to replace, which ingredients add up, and whether you eat better than before."
+        },
+        Modifier.padding(top = 12.dp),
+    )
 }
 
 /** What the letters mean and how habits are scored. */

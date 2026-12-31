@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -96,7 +97,7 @@ private fun TrackTitle(model: AppViewModel) {
 }
 
 /**
- * A large photo button in the middle, and a box for the photos and the note at the bottom.
+ * What to do in the middle, and a box for the photos and the note at the bottom.
  * [tight] is for small phones with the keyboard open, where the box needs all the room.
  */
 @Composable
@@ -117,41 +118,50 @@ private fun ColumnScope.Draft(model: AppViewModel, data: AppData, failure: Strin
     if (tight) Spacer(Modifier.statusBarsPadding())
     else {
         TrackTitle(model)
-        // A pork check has no day. Its room stays, so the photo button is in the same place on both.
+        // A pork check has no day.
         if (pork) Spacer(Modifier.height(50.dp))
         else DayPills(date, today, { model.setDraftDate(it.takeIf { day -> day != today }) }, Modifier.padding(horizontal = edge, vertical = 4.dp))
     }
+    val errors = listOfNotNull(photoError, failure)
+    // The texts, and then the size of the buttons, give way when the keyboard or a message needs the room.
+    val messages = 84.dp * errors.size + if (ai.isReady) 0.dp else 200.dp
+    val notices = @Composable {
+        if (messages > 0.dp) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!ai.isReady) EmptyNote("Connect your AI first", "Reading food needs an endpoint, a key and a model.", "Open AI Settings", pages::openAi)
+            errors.forEach { ErrorNote(it) }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-        val errors = listOfNotNull(photoError, failure)
-        // The photo button, and then the question, give way when the keyboard or a message needs the room.
-        val messages = 84.dp * errors.size + if (ai.isReady) 0.dp else 200.dp
-        val asks = maxHeight - messages >= 148.dp
-        val photoSize = (maxHeight - messages - 96.dp - if (asks) 52.dp else 0.dp).coerceAtMost(200.dp)
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = edge, vertical = 8.dp),
-            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (asks) Text(
-                if (pork) "Does it contain pork?" else "What did you eat?", Modifier.padding(bottom = 20.dp).semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
-            )
-            val others = @Composable {
-                RoundButton(
-                    R.drawable.ic_image, "Choose photos", { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    enabled = room, size = 64.dp, iconSize = 28.dp,
-                )
-                RoundButton(R.drawable.ic_weight, "Enter weight", { weighing = true }, size = 64.dp, iconSize = 28.dp)
-            }
-            if (photoSize >= 88.dp) {
+        if (pork) {
+            val asks = maxHeight - messages >= 148.dp
+            val photoSize = (maxHeight - messages - 96.dp - if (asks) 52.dp else 0.dp).coerceIn(64.dp, 200.dp)
+            Middle(Modifier.fillMaxSize()) {
+                if (asks) Question("Does it contain pork?", Modifier.padding(bottom = 20.dp))
                 RoundButton(R.drawable.ic_photo_camera, "Take photo", pages::openCamera, enabled = room, size = photoSize, iconSize = photoSize * 0.42f, primary = true)
-                if (!pork || messages == 0.dp) Row(Modifier.padding(top = 16.dp).height(64.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) { if (!pork) others() }
-            } else Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                RoundButton(R.drawable.ic_photo_camera, "Take photo", pages::openCamera, enabled = room, size = 64.dp, iconSize = 28.dp, primary = true)
-                if (!pork) others()
+                if (messages == 0.dp && photoSize >= 88.dp) Spacer(Modifier.height(80.dp))
+                notices()
             }
-            if (messages > 0.dp) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!ai.isReady) EmptyNote("Connect your AI first", "Reading food needs an endpoint, a key and a model.", "Open AI Settings", pages::openAi)
-                errors.forEach { ErrorNote(it) }
+        } else {
+            val size = if (maxHeight - messages >= 108.dp) 88.dp else 64.dp
+            val left = (maxHeight - messages - size - 12.dp) / LocalDensity.current.fontScale
+            Column {
+                Middle(Modifier.fillMaxWidth().weight(1f)) {
+                    if (left >= 60.dp) Question("What did you eat?")
+                    if (left >= 130.dp) Text(
+                        "Take photos, write a note, or both. You can also write your weight, like \"81.4 kg today\". Photos are deleted once they are read.",
+                        Modifier.padding(horizontal = 12.dp).padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                    )
+                    notices()
+                }
+                Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    RoundButton(R.drawable.ic_photo_camera, "Take photo", pages::openCamera, enabled = room, size = size, iconSize = size * 0.41f, primary = true)
+                    RoundButton(
+                        R.drawable.ic_image, "Choose photos", { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        enabled = room, size = size, iconSize = size * 0.41f,
+                    )
+                    RoundButton(R.drawable.ic_weight, "Enter weight", { weighing = true }, size = size, iconSize = size * 0.41f)
+                }
             }
         }
     }
@@ -175,6 +185,16 @@ private fun ColumnScope.Draft(model: AppViewModel, data: AppData, failure: Strin
     }
     if (weighing) WeightSheet(model, data, date, today) { weighing = false }
 }
+
+@Composable
+private fun Middle(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
+    modifier.verticalScroll(rememberScrollState()).padding(horizontal = edge, vertical = 8.dp),
+    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally, content = content,
+)
+
+@Composable
+private fun Question(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
 
 /** One line that grows with the text, up to four. */
 @Composable
@@ -322,6 +342,7 @@ private fun ColumnScope.Added(model: AppViewModel, data: AppData, result: LogRes
                     else -> null
                 }
                 if (news != null) Text(news, style = MaterialTheme.typography.titleSmall, color = dietColors.neutralText)
+                if (logged.piece != null) Text("Saved: one piece = ${amountText(logged.piece, logged.unit)}", style = MaterialTheme.typography.titleSmall, color = dietColors.neutralText)
             }
         }
         if (result.skipped.isNotEmpty()) Panel(Modifier.padding(horizontal = edge, vertical = 12.dp)) {

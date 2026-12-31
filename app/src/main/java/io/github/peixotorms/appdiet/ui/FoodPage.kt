@@ -19,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,7 +30,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.peixotorms.appdiet.AppViewModel
+import io.github.peixotorms.appdiet.Ask
 import io.github.peixotorms.appdiet.R
 import io.github.peixotorms.appdiet.domain.AppData
 import io.github.peixotorms.appdiet.domain.Concern
@@ -60,7 +63,7 @@ fun FoodPage(model: AppViewModel, data: AppData, food: Food, today: LocalDate, p
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = edge, end = edge, bottom = 16.dp)) {
             Text(food.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
             if (food.brand.isNotEmpty()) Text(food.brand, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            HealthSection(food, pages::openLegend)
+            HealthSection(model, food, pages::openLegend)
             NutritionSection(food)
             if (food.ingredients.isNotEmpty()) {
                 SectionTitle("Ingredients", Modifier.padding(top = 28.dp, bottom = 6.dp))
@@ -85,7 +88,7 @@ fun FoodPage(model: AppViewModel, data: AppData, food: Food, today: LocalDate, p
 }
 
 @Composable
-private fun HealthSection(food: Food, openLegend: () -> Unit) {
+private fun HealthSection(model: AppViewModel, food: Food, openLegend: () -> Unit) {
     Surface(openLegend, Modifier.fillMaxWidth().padding(top = 18.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             GradeBadge(food.grade, 72.dp)
@@ -97,18 +100,35 @@ private fun HealthSection(food: Food, openLegend: () -> Unit) {
         }
     }
     if (food.reason.isNotEmpty()) Text(food.reason, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyLarge)
+    if (food.concerns.isEmpty()) return
+
+    val ai by model.ai.collectAsStateWithLifecycle()
+    val state by model.explanation(food.id).collectAsStateWithLifecycle()
+    // Only the first time. After that the text is saved with the food, until a new ingredient list is read.
+    val explained = food.concerns.all { it.effect.isNotEmpty() }
+    LaunchedEffect(food.id, explained, ai.isReady) { if (!explained && ai.isReady) model.explain(food) }
+    if (state is Ask.Running) Working("Looking up what these do to your health", Modifier.padding(top = 18.dp))
+    (state as? Ask.Failed)?.takeIf { !explained }?.let {
+        ErrorNote(it.message, Modifier.padding(top = 18.dp))
+        SoftButton("Try again", { model.explain(food) }, Modifier.padding(top = 10.dp), compact = true)
+    }
     food.concerns.sortedByDescending { it.level }.forEach { concern ->
-        Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(concern.name, style = MaterialTheme.typography.titleMedium)
-                if (concern.why.isNotEmpty()) Muted(concern.why)
-            }
-            when (concern.level) {
-                Concern.Level.HIGH -> LevelBadge("High", dietColors.bad)
-                Concern.Level.MEDIUM -> LevelBadge("Medium", dietColors.warning)
-                Concern.Level.LOW -> LevelBadge("Low", dietColors.caution)
-            }
+        Column(Modifier.padding(top = 20.dp)) {
+            IngredientTitle(concern.name, concern.level)
+            if (concern.effect.isNotEmpty()) Text(concern.effect, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
+            else if (concern.why.isNotEmpty()) Muted(concern.why)
         }
+    }
+}
+
+/** An ingredient and how much it matters. */
+@Composable
+fun IngredientTitle(name: String, level: Concern.Level) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+    when (level) {
+        Concern.Level.HIGH -> LevelBadge("High", dietColors.bad)
+        Concern.Level.MEDIUM -> LevelBadge("Medium", dietColors.warning)
+        Concern.Level.LOW -> LevelBadge("Low", dietColors.caution)
     }
 }
 
@@ -139,6 +159,7 @@ private fun NutritionSection(food: Food) {
         Fact("Fiber", "${grams(n.fiber)} g")
         Fact("Salt", "${grams(n.salt)} g")
         food.serving?.let { Fact("Serving", amountText(it, food.unit), quiet = true) }
+        food.piece?.let { Fact("One piece", amountText(it, food.unit), quiet = true) }
         food.packageSize?.let { Fact("Package", amountText(it, food.unit), quiet = true) }
     }
 }
@@ -155,6 +176,7 @@ fun FoodEditor(model: AppViewModel, data: AppData, food: Food?, pages: Pages) {
         "Sugar" to n?.sugar, "Fiber" to n?.fiber, "Protein" to n?.protein, "Salt" to n?.salt,
     ).map { (label, value) -> label to rememberSaveable { mutableStateOf(editable(value)) } }
     var serving by rememberSaveable { mutableStateOf(editable(food?.serving)) }
+    var piece by rememberSaveable { mutableStateOf(editable(food?.piece)) }
     var grade by rememberSaveable { mutableStateOf(food?.grade) }
     var correctDiary by rememberSaveable { mutableStateOf(true) }
     val unit = if (liquid) "ml" else "g"
@@ -186,6 +208,7 @@ fun FoodEditor(model: AppViewModel, data: AppData, food: Food?, pages: Pages) {
                 }
             }
             NumberField("Usual serving (optional)", serving, { serving = it }, unit)
+            NumberField("One piece (optional)", piece, { piece = it }, unit)
             SectionTitle("Health score", Modifier.padding(top = 12.dp))
             Muted("The AI sets this from the ingredients. Change it if you disagree.")
             Segmented(listOf(null) + Grade.entries, grade, { it?.name ?: "None" }, { grade = it }, spoken = { it?.name ?: "No letter" })
@@ -209,6 +232,7 @@ fun FoodEditor(model: AppViewModel, data: AppData, food: Food?, pages: Pages) {
                     per100 = if (food != null && sameValues) food.per100 else per100,
                     source = if (food != null && sameValues) food.source else NutritionSource.MANUAL,
                     serving = parseNumber(serving)?.takeIf { it > 0 },
+                    piece = parseNumber(piece)?.takeIf { it > 0 },
                     // The middle of the letter's range, unless the letter is still the same.
                     points = if (grade == food?.grade) food?.points else grade?.let { it.from + if (it == Grade.E) 20 else 7 },
                 )

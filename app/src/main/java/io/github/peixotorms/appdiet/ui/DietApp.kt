@@ -57,6 +57,7 @@ class Pages(private val stack: SnapshotStateList<String>, tab: MutableState<Tab>
 
     fun openCamera() = open("camera")
     fun openLegend() = open("legend")
+    fun openReport() = open("report")
     fun openAi() = open("ai")
     fun openApp() = open("app")
     fun openProfile() = open("profile")
@@ -136,6 +137,7 @@ private fun OpenPage(page: String, model: AppViewModel, data: AppData, today: Lo
     when (page.substringBefore('/')) {
         "camera" -> CameraPage(model, pages)
         "legend" -> LegendPage(pages)
+        "report" -> ReportPage(model, data, pages)
         "ai" -> AiPage(model, pages)
         "app" -> AppPage(pages)
         "profile" -> BodyPage(model, data, today, pages)

@@ -7,13 +7,13 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import io.github.peixotorms.appdiet.ai.AiSettings
 import io.github.peixotorms.appdiet.ai.ApiFormat
-import io.github.peixotorms.appdiet.domain.Advice
 import io.github.peixotorms.appdiet.domain.AppData
 import io.github.peixotorms.appdiet.domain.Entry
 import io.github.peixotorms.appdiet.domain.Food
 import io.github.peixotorms.appdiet.domain.NutritionSource
 import io.github.peixotorms.appdiet.domain.Nutrients
 import io.github.peixotorms.appdiet.domain.Profile
+import io.github.peixotorms.appdiet.domain.Report
 import io.github.peixotorms.appdiet.domain.Targets
 import io.github.peixotorms.appdiet.domain.Weight
 import java.time.LocalDate
@@ -31,7 +31,7 @@ private const val NUTRIENT_COLUMNS =
  * An update of the app keeps this file. A new table or column needs a higher version here and an ALTER TABLE in
  * [onUpgrade], never a DROP TABLE, so that everything logged so far stays.
  */
-class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1) {
+class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 2) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -43,7 +43,7 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
                 id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, brand TEXT NOT NULL, barcode TEXT NOT NULL,
                 category TEXT NOT NULL, unit TEXT NOT NULL, $NUTRIENT_COLUMNS, serving REAL, package_size REAL,
                 ingredients TEXT NOT NULL, concerns TEXT NOT NULL, points INTEGER, reason TEXT NOT NULL,
-                source TEXT NOT NULL, rating INTEGER NOT NULL)""",
+                source TEXT NOT NULL, rating INTEGER NOT NULL, piece REAL)""",
         )
         db.execSQL(
             """CREATE TABLE entries(
@@ -57,7 +57,13 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
         db.execSQL("CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE foods ADD COLUMN piece REAL")
+            // The swaps of versions before 1.4.0, which the report replaces.
+            db.execSQL("DELETE FROM settings WHERE key = 'advice'")
+        }
+    }
 
     fun load(): AppData = AppData(
         profile = setting("profile")?.let(::profileFrom),
@@ -65,7 +71,7 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
         foods = query("SELECT * FROM foods ORDER BY name COLLATE NOCASE") { it.food() },
         entries = query("SELECT * FROM entries ORDER BY day, id") { it.entry() },
         loggedWeights = weights(),
-        advice = setting("advice")?.let(::adviceFrom),
+        report = setting("report")?.let(::reportFrom),
     )
 
     fun <T> transaction(block: () -> T): T {
@@ -99,6 +105,7 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
             put("reason", food.reason)
             put("source", food.source.name)
             put("rating", food.rating)
+            put("piece", food.piece)
         }
         if (food.id == 0L) return writableDatabase.insertOrThrow("foods", null, values)
         writableDatabase.update("foods", values, "id = ?", arrayOf(food.id.toString()))
@@ -157,7 +164,7 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
 
     fun saveTargets(t: Targets) = saveSetting("targets", t.toJson())
 
-    fun saveAdvice(a: Advice) = saveSetting("advice", a.toJson())
+    fun saveReport(r: Report) = saveSetting("report", r.toJson())
 
     fun saveAiSettings(s: AiSettings) = saveSetting(
         "ai",
@@ -192,7 +199,7 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
         weights.forEach(::saveWeight)
         if (phone.profile == null) backup.profile?.let(::saveProfile)
         if (phone.savedTargets == null) backup.targets?.let(::saveTargets)
-        if (phone.advice == null) backup.advice?.let(::saveAdvice)
+        if (phone.report == null) backup.report?.let(::saveReport)
         saveAiSettings(ai)
         Restored(entries.distinctBy { it.date }.size, backup.foods.size - known.size, weights.size)
     }
@@ -253,6 +260,7 @@ class Database(context: Context) : SQLiteOpenHelper(context, "diet.db", null, 1)
         reason = string("reason"),
         source = NutritionSource.valueOf(string("source")),
         rating = long("rating").toInt(),
+        piece = orNull("piece") { double(it) },
     )
 
     private fun Cursor.entry() = Entry(

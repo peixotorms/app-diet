@@ -99,6 +99,9 @@ data class HabitScore(
     val shares: Map<Grade, Double>,
 ) {
     val grade get() = Grade.of(points)
+
+    /** Percentage of what was eaten that has a D or an E. */
+    val unhealthyShare get() = (((shares[Grade.D] ?: 0.0) + (shares[Grade.E] ?: 0.0)) * 100).roundToInt()
 }
 
 private const val FREE_DAILY_LOAD = 0.75

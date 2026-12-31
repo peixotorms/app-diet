@@ -23,8 +23,11 @@ data class Nutrients(
     )
 }
 
-/** An ingredient worth knowing about, such as an artificial sweetener. */
-data class Concern(val name: String, val why: String, val level: Level) {
+/**
+ * An ingredient worth knowing about, such as an artificial sweetener. [why] is a few words from when the food was read.
+ * [effect] is a paragraph on what it does to health, empty until the food is opened for the first time.
+ */
+data class Concern(val name: String, val why: String, val level: Level, val effect: String = "") {
     enum class Level { LOW, MEDIUM, HIGH }
 }
 
@@ -42,6 +45,8 @@ data class Food(
     val per100: Nutrients,
     val serving: Double? = null,
     val packageSize: Double? = null,
+    /** What one of several equal parts in the package weighs, like one brownie. The AI saves it and gets it with every request. */
+    val piece: Double? = null,
     val ingredients: String = "",
     val concerns: List<Concern> = emptyList(),
     /** 0 (harmful) to 100 (whole food), or null when it was never scored. */
@@ -105,11 +110,6 @@ data class Targets(
     val fat get() = kcal * fatPct / 100.0 / 9
 }
 
-/** One replacement idea from the AI. */
-data class Swap(val food: String, val problem: String, val replaceWith: String, val how: String)
-
-data class Advice(val date: LocalDate, val summary: String, val swaps: List<Swap>)
-
 /** Everything the app knows, loaded in one go. Rebuilt after each change. */
 class AppData(
     val profile: Profile?,
@@ -119,7 +119,7 @@ class AppData(
     /** Oldest first. */
     val entries: List<Entry>,
     val loggedWeights: List<Weight>,
-    val advice: Advice?,
+    val report: Report?,
 ) {
     val targets = savedTargets ?: Targets()
     val foodsById = foods.associateBy { it.id }

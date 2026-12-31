@@ -9,16 +9,18 @@ import io.github.peixotorms.appdiet.data.parseBackup
 import io.github.peixotorms.appdiet.data.restoredAi
 import io.github.peixotorms.appdiet.data.toJson
 import io.github.peixotorms.appdiet.domain.Activity
-import io.github.peixotorms.appdiet.domain.Advice
+import io.github.peixotorms.appdiet.domain.Alert
 import io.github.peixotorms.appdiet.domain.AppData
 import io.github.peixotorms.appdiet.domain.Concern
 import io.github.peixotorms.appdiet.domain.Entry
 import io.github.peixotorms.appdiet.domain.Food
+import io.github.peixotorms.appdiet.domain.MonthScore
 import io.github.peixotorms.appdiet.domain.Nutrients
 import io.github.peixotorms.appdiet.domain.NutritionSource
 import io.github.peixotorms.appdiet.domain.Profile
+import io.github.peixotorms.appdiet.domain.Replacement
+import io.github.peixotorms.appdiet.domain.Report
 import io.github.peixotorms.appdiet.domain.Sex
-import io.github.peixotorms.appdiet.domain.Swap
 import io.github.peixotorms.appdiet.domain.Targets
 import io.github.peixotorms.appdiet.domain.Weight
 import java.time.LocalDate
@@ -35,7 +37,8 @@ class BackupTest {
     private val ai = AiSettings("https://api.example.com/v1", ApiFormat.RESPONSES, "secret-key", "some-model", "low")
     private val yoghurt = Food(
         id = 4, name = "Iogurte \"grego\"\nnatural", brand = "Açor", barcode = "5601234567890", category = "dairy", per100 = Nutrients(97.3, 5.0, 3.4, 3.9, 3.9, 0.0, 9.0, 0.1),
-        serving = 170.0, ingredients = "milk", concerns = listOf(Concern("Sugar", "a lot", Concern.Level.HIGH)), points = 86, reason = "ok", source = NutritionSource.LABEL, rating = 1,
+        serving = 170.0, ingredients = "milk", concerns = listOf(Concern("Sugar", "a lot", Concern.Level.HIGH, "Bad for teeth."), Concern("Gum", "", Concern.Level.LOW)), points = 86, reason = "ok", source = NutritionSource.LABEL, rating = 1,
+        piece = 7.5,
     )
     private val cola = Food(id = 9, name = "Cola", unit = "ml", per100 = Nutrients(kcal = 42.0), packageSize = 330.0)
     private val data = AppData(
@@ -45,7 +48,11 @@ class BackupTest {
             Entry(1, 4, yoghurt.name, "Açor", today.minusDays(1), 170.0, "g", yoghurt.per100 * 1.7, 86),
             Entry(2, null, "Deleted food", "", today, 33.3, "ml", Nutrients(kcal = 1.0 / 3), null),
         ),
-        listOf(Weight(today, 78.4)), Advice(today, "Good", listOf(Swap("Cola", "sugar", "Water", "Drink it"))),
+        listOf(Weight(today, 78.4)), Report(
+            today, 64, 22, true, -6, listOf(MonthScore(today.minusDays(59), today.minusDays(30), 70), MonthScore(today.minusDays(29), today, 64)), 31, "Good", "Too much",
+            listOf(Replacement("Cola", null, 3, 990.0, "ml", false, "sugar", "Water", "Drink it")),
+            listOf(Alert("Aspartame (E951)", Concern.Level.HIGH, 12, listOf("Cola", "Gum"), "A sweetener.")),
+        ),
     )
     private val file = backupOf(data, ai, withKey = true, today).toJson()
 
@@ -58,7 +65,7 @@ class BackupTest {
         assertEquals(data.foods, backup.foods)
         assertEquals(data.entries.map { it.copy(id = 0) }, backup.entries)
         assertEquals(data.loggedWeights, backup.weights)
-        assertEquals(data.advice, backup.advice)
+        assertEquals(data.report, backup.report)
         assertEquals(ai, backup.ai)
         assertEquals(2, backup.days)
     }
@@ -67,6 +74,24 @@ class BackupTest {
     fun `a goal of an older version has no day`() {
         val old = JSONObject(file).apply { getJSONObject("targets").remove("goalDate") }.toString()
         assertEquals(data.savedTargets!!.copy(goalDate = null), parseBackup(old).targets)
+    }
+
+    @Test
+    fun `a backup of version 1_3 still opens`() {
+        val old = JSONObject(file).apply {
+            remove("report")
+            put("advice", JSONObject().put("date", "2026-12-01").put("summary", "x").put("swaps", org.json.JSONArray()))
+            getJSONArray("foods").let { foods ->
+                for (i in 0 until foods.length()) foods.getJSONObject(i).apply {
+                    remove("piece")
+                    getJSONArray("concerns").let { c -> for (k in 0 until c.length()) c.getJSONObject(k).remove("effect") }
+                }
+            }
+        }
+        val backup = parseBackup(old.toString())
+        assertNull(backup.report)
+        assertEquals(listOf("", ""), backup.foods[0].concerns.map { it.effect })
+        assertTrue(backup.foods.all { it.piece == null })
     }
 
     @Test
