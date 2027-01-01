@@ -27,7 +27,6 @@ import io.github.peixotorms.appdiet.domain.nutrientSeries
 import io.github.peixotorms.appdiet.domain.offenders
 import io.github.peixotorms.appdiet.domain.stepAmount
 import io.github.peixotorms.appdiet.domain.suggest
-import io.github.peixotorms.appdiet.domain.suggestedKcal
 import io.github.peixotorms.appdiet.domain.wantsToGain
 import io.github.peixotorms.appdiet.domain.weightOn
 import io.github.peixotorms.appdiet.domain.weightProgress
@@ -64,9 +63,6 @@ class DomainTest {
         assertEquals(39, m.age) // birthday is tomorrow
         assertEquals(1735, m.restingKcal) // 800 + 1125 - 195 + 5
         assertEquals(2082, m.maintenanceKcal)
-        assertEquals(1650, suggestedKcal(m, Sex.MALE, 72.0))
-        assertEquals(2100, suggestedKcal(m, Sex.MALE, null))
-        assertEquals(2400, suggestedKcal(m, Sex.MALE, 90.0))
     }
 
     @Test

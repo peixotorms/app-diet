@@ -2,6 +2,7 @@ package io.github.peixotorms.appdiet.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -10,15 +11,14 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.peixotorms.appdiet.domain.Grade
 import io.github.peixotorms.appdiet.domain.Point
@@ -384,23 +385,20 @@ fun dateLabels(days: ClosedRange<LocalDate>, today: LocalDate): List<Pair<LocalD
     }
 }
 
-/** What share of the food had each letter, as one bar with the letters under it. */
+/** What share of the food had each letter, as one line for each. */
 @Composable
-fun GradeShares(shares: Map<Grade, Double>, modifier: Modifier = Modifier) {
-    val present = shares.filterValues { it >= 0.005 }
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            present.forEach { (grade, share) ->
-                Box(Modifier.weight(share.toFloat().coerceAtLeast(0.03f)).height(12.dp).clip(RoundedCornerShape(4.dp)).background(dietColors.of(grade).color))
+fun GradeShares(shares: Map<Grade, Double>, modifier: Modifier = Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Grade.entries.forEach { grade ->
+        val share = shares[grade] ?: 0.0
+        Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+            Text(grade.name, Modifier.width(28.dp), style = MaterialTheme.typography.titleMedium)
+            Box(Modifier.weight(1f).height(10.dp).clip(CircleShape).background(dietColors.track)) {
+                if (share > 0) Box(Modifier.fillMaxWidth(share.toFloat().coerceIn(0.03f, 1f)).fillMaxHeight().clip(CircleShape).background(dietColors.of(grade).color))
             }
-        }
-        FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            present.forEach { (grade, share) ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(dietColors.of(grade).color))
-                    Text("${grade.name}  ${if (share < 0.01) "under 1" else whole(share * 100)}%", style = MaterialTheme.typography.titleSmall)
-                }
-            }
+            Text(
+                if (share > 0 && share < 0.01) "<1%" else "${whole(share * 100)}%", Modifier.widthIn(min = 56.dp),
+                style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End, maxLines = 1,
+            )
         }
     }
 }

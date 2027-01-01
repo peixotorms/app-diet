@@ -39,7 +39,6 @@ import io.github.peixotorms.appdiet.domain.age
 import io.github.peixotorms.appdiet.domain.bodyOn
 import io.github.peixotorms.appdiet.domain.bodyWeights
 import io.github.peixotorms.appdiet.domain.lowestSafeKcal
-import io.github.peixotorms.appdiet.domain.suggestedKcal
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
@@ -132,7 +131,7 @@ fun TargetPage(model: AppViewModel, data: AppData, today: LocalDate, pages: Page
     val goal = parseNumber(goalText)?.takeIf { it in bodyWeights }
     val goalValid = goalText.isBlank() || goal != null
     val total = protein + carbs + fat
-    val sex = data.profile?.sex
+    val profile = data.profile
     val entered = if (kcal != null && sugar != null && salt != null && goalValid && total == 100) {
         // A new goal starts counting today. Changing only the rest keeps its day.
         Targets(kcal, protein, carbs, fat, sugar, salt, goal, if (goal == t.goalKg) t.goalDate else goal?.let { today })
@@ -147,20 +146,10 @@ fun TargetPage(model: AppViewModel, data: AppData, today: LocalDate, pages: Page
             "Daily calories", kcalText, { kcalText = it }, "kcal", decimals = false,
             error = if (kcalText.length >= 3 && kcal == null) "Between 800 and 10,000 kcal" else null,
         )
-        if (body != null && sex != null) {
-            val advised = suggestedKcal(body, sex, goal)
-            if (kcal != advised) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Muted(
-                        "You burn about ${whole(body.maintenanceKcal.toDouble())} kcal a day. " +
-                            "A steady pace${if (goal != null) " to your goal weight" else ""} is ${whole(advised.toDouble())} kcal.",
-                        Modifier.weight(1f).padding(end = 12.dp),
-                    )
-                    SoftButton("Use ${whole(advised.toDouble())}", { kcalText = advised.toString() })
-                }
-            }
-            if (kcal != null && kcal < lowestSafeKcal(sex)) {
-                ErrorNote("Below ${whole(lowestSafeKcal(sex).toDouble())} kcal a day it is hard to get enough nutrients. Talk to a doctor before eating this little.")
+        if (body != null && profile != null) {
+            Burned(profile, body)
+            if (kcal != null && kcal < lowestSafeKcal(profile.sex)) {
+                ErrorNote("Below ${whole(lowestSafeKcal(profile.sex).toDouble())} kcal a day it is hard to get enough nutrients. Talk to a doctor before eating this little.")
             }
         }
         val base = kcal ?: t.kcal

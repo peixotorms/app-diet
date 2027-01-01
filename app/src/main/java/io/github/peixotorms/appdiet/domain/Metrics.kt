@@ -16,41 +16,17 @@ fun age(birthDate: LocalDate, today: LocalDate): Int = Period.between(birthDate,
 
 fun bmi(kg: Double, heightCm: Double): Double = kg / ((heightCm / 100) * (heightCm / 100))
 
-private fun bodyBands(low: Double, balanced: Double, over: Double, obese: Double, high: Double) = listOf(
-    Band("Underweight", low, balanced, Tone.LOW),
-    Band("Balanced", balanced, over, Tone.GOOD),
-    Band("Overweight", over, obese, Tone.WARNING),
-    Band("Obese", obese, high, Tone.BAD),
-)
-
 /** World Health Organization limits for adults. */
-val bmiBands = bodyBands(15.0, 18.5, 25.0, 30.0, 40.0)
-
-fun healthyWeightRange(heightCm: Double): ClosedFloatingPointRange<Double> {
-    val m2 = (heightCm / 100) * (heightCm / 100)
-    return 18.5 * m2..24.9 * m2
-}
+val bmiBands = listOf(
+    Band("Underweight", 15.0, 18.5, Tone.LOW),
+    Band("Balanced", 18.5, 25.0, Tone.GOOD),
+    Band("Overweight", 25.0, 30.0, Tone.WARNING),
+    Band("Obese", 30.0, 40.0, Tone.BAD),
+)
 
 /** Deurenberg estimate from BMI, age and sex. Off by several points for muscular people. */
 fun bodyFat(bmi: Double, age: Int, sex: Sex): Double =
     (1.20 * bmi + 0.23 * age - (if (sex == Sex.MALE) 10.8 else 0.0) - 5.4).coerceAtLeast(3.0)
-
-/** Ranges by age and sex from Gallagher et al. (2000), who derived them from the BMI limits. */
-fun bodyFatBands(age: Int, sex: Sex): List<Band> {
-    val (low, high, obese) = when (sex) {
-        Sex.FEMALE -> when {
-            age < 40 -> Triple(21.0, 33.0, 39.0)
-            age < 60 -> Triple(23.0, 34.0, 40.0)
-            else -> Triple(24.0, 36.0, 42.0)
-        }
-        Sex.MALE -> when {
-            age < 40 -> Triple(8.0, 20.0, 25.0)
-            age < 60 -> Triple(11.0, 22.0, 28.0)
-            else -> Triple(13.0, 25.0, 30.0)
-        }
-    }
-    return bodyBands(low - 6, low, high, obese, obese + 12)
-}
 
 fun List<Band>.bandOf(value: Double): Band = firstOrNull { value < it.to } ?: last()
 
@@ -65,7 +41,6 @@ data class BodyMetrics(
     val bodyFat: Double,
     val restingKcal: Int,
     val maintenanceKcal: Int,
-    val healthyKg: ClosedFloatingPointRange<Double>,
 )
 
 fun bodyMetrics(profile: Profile, currentKg: Double, today: LocalDate): BodyMetrics {
@@ -79,7 +54,6 @@ fun bodyMetrics(profile: Profile, currentKg: Double, today: LocalDate): BodyMetr
         bodyFat = bodyFat(bmi, age, profile.sex),
         restingKcal = resting.roundToInt(),
         maintenanceKcal = (resting * profile.activity.factor).roundToInt(),
-        healthyKg = healthyWeightRange(profile.heightCm),
     )
 }
 
@@ -88,15 +62,3 @@ fun AppData.bodyOn(date: LocalDate): BodyMetrics? = profile?.let { bodyMetrics(i
 
 /** Eating less than this for long needs a doctor's eye. */
 fun lowestSafeKcal(sex: Sex): Int = if (sex == Sex.MALE) 1500 else 1200
-
-/** A daily calorie target that moves the weight towards the goal by roughly 0.5 kg a week or less. */
-fun suggestedKcal(metrics: BodyMetrics, sex: Sex, goalKg: Double?): Int {
-    val change = when {
-        goalKg == null -> 0.0
-        goalKg < metrics.kg - 0.5 -> -minOf(500.0, metrics.maintenanceKcal * 0.2)
-        goalKg > metrics.kg + 0.5 -> 300.0
-        else -> 0.0
-    }
-    val kcal = (metrics.maintenanceKcal + change).coerceAtLeast(lowestSafeKcal(sex).toDouble())
-    return (kcal / 50).roundToInt() * 50
-}

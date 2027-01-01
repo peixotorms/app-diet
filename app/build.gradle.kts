@@ -20,8 +20,8 @@ android {
         minSdk = 28
         // From 37 on, Android blocks servers on the home network unless the user grants a permission.
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.4.0"
+        versionCode = 11
+        versionName = "1.4.1"
     }
 
     if (!signing.isEmpty) {

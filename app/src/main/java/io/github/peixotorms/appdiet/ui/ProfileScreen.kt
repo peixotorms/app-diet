@@ -22,12 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.peixotorms.appdiet.R
 import io.github.peixotorms.appdiet.domain.AppData
-import io.github.peixotorms.appdiet.domain.Band
 import io.github.peixotorms.appdiet.domain.BodyMetrics
 import io.github.peixotorms.appdiet.domain.Profile
 import io.github.peixotorms.appdiet.domain.Targets
 import io.github.peixotorms.appdiet.domain.bmiBands
-import io.github.peixotorms.appdiet.domain.bodyFatBands
 import io.github.peixotorms.appdiet.domain.bodyOn
 import java.time.LocalDate
 
@@ -70,24 +68,25 @@ private fun BodySummary(profile: Profile, m: BodyMetrics) = Column {
         Text(oneDecimal(m.kg), Modifier.alignByBaseline(), style = MaterialTheme.typography.displayLarge)
         Text(" kg", Modifier.alignByBaseline(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Muted("${m.age} years, ${grams(profile.heightCm)} cm, ${profile.activity.label.lowercase()}")
+    Muted("${m.age} years, ${grams(profile.heightCm)} cm")
     Panel(Modifier.padding(top = 18.dp)) {
-        Measure("BMI", m.bmi, "", bmiBands)
-        Measure("Body fat, estimated", m.bodyFat, "%", bodyFatBands(m.age, profile.sex), Modifier.padding(top = 22.dp))
+        Row {
+            Muted("BMI", Modifier.weight(1f))
+            Muted("Body fat ${oneDecimal(m.bodyFat)}%")
+        }
+        Text(oneDecimal(m.bmi), style = MaterialTheme.typography.displaySmall)
+        BandScale(bmiBands, m.bmi, Modifier.padding(top = 10.dp))
     }
-    Column(Modifier.padding(top = 10.dp)) {
-        Fact("Healthy weight", "${whole(m.healthyKg.start)} to ${whole(m.healthyKg.endInclusive)} kg")
-        Fact("Burned at rest", "${whole(m.restingKcal.toDouble())} kcal a day")
-        Fact("Burned with activity", "${whole(m.maintenanceKcal.toDouble())} kcal a day")
-    }
+    Burned(profile, m, Modifier.padding(top = 10.dp))
     Muted("BMI and body fat are estimates from weight, height, age and sex. They read too high for muscular people.", Modifier.padding(top = 4.dp))
 }
 
+/** Calories burned in a day, and the activity level they are based on. */
 @Composable
-private fun Measure(name: String, value: Double, unit: String, bands: List<Band>, modifier: Modifier = Modifier) = Column(modifier) {
-    Muted(name)
-    Text("${oneDecimal(value)}$unit", style = MaterialTheme.typography.displaySmall)
-    BandScale(bands, value, Modifier.padding(top = 10.dp))
+fun Burned(profile: Profile, m: BodyMetrics, modifier: Modifier = Modifier) = Column(modifier) {
+    Fact("Activity level", profile.activity.label)
+    Fact("Burned at rest", "${whole(m.restingKcal.toDouble())} kcal a day")
+    Fact("Burned with activity", "${whole(m.maintenanceKcal.toDouble())} kcal a day")
 }
 
 @Composable
